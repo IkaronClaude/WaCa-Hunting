@@ -326,16 +326,16 @@ function Hunting.Init(c)
         sendChance()
         labelSoon()
     end)
-    -- the cat's rank as the game saved it (WrcGame.json GameplayProgression.Rank): read on the first save of a character
+    -- the cat's rank (WaCa.PlayerRank: its name suffix, then the save): read on the first save of a character
     -- (the game saves right after loading one) and whenever the game saves a new rank (context "SavePlayerRank")
     local rankSlot
     WaCa.On("GameSaved", function(_, context)
         local slot = WaCa.CurrentSlot()
         if slot == rankSlot and not tostring(context):find("Rank") then return end
-        local progress = WaCa.GameProgress()
-        if progress and progress.Rank then
+        local rank = WaCa.PlayerRank()
+        if rank then
             rankSlot = slot
-            Hunting.SetRank(math.floor(progress.Rank))
+            Hunting.SetRank(math.floor(rank))
         end
     end)
     -- (no live OnRankChanged hook: UE4SS's native RegisterHook on overlap UFunctions crashed the game - the save's

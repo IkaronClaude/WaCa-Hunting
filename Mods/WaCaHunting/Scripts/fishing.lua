@@ -22,11 +22,9 @@ local function player()
     end
 end
 
--- the cat's clan as the game saved it (the player's Customization "(ClanType=RiverClan,...)")
+-- the cat's clan ("RiverClan" ...)
 local function clan()
-    local p = WaCa.GameProgress()
-    local me = p and p["Gameplay.Combat.Character.Cat.Player"]
-    return me and me.Customization and me.Customization:match("ClanType=(%w+)") or nil
+    return WaCa.PlayerClan()          -- (the cat in the world's, else the save's)
 end
 
 local function setFish(entry, here)
