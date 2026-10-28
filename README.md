@@ -1,0 +1,51 @@
+# WaCa Hunting
+
+Hunting with skill and chance in **Warrior Cats: Clans of the Forest** - every feature is off by default and turned on
+in `config/hunting.ini` (experimental: feedback welcome).
+
+- **Hunting by chance** (`[Chance] On = 1`): the pounce succeeds only by chance - your rank's chance (apprentice 20%,
+  warrior 80%, deputy / leader 130%) x the prey's factor (rabbit 0.5), always at least a 5% critical miss; a miss and
+  the prey gets away. Only prey is rolled - the sneak attack on cats stays the game's. A catch gives the EXP a fight
+  against that prey gives. Landing from loud ground (the game's own noisy leaf litter), or just after leaving it: the
+  prey hears you and gets away. The chance shows under the game's hunt icon over the prey.
+- **Prey flee** (`[Prey] Flee = 1`): pounce prey that notices your cat runs away instead of just reacting.
+- **Scent trails** (`[Scent] Trails = 1`): in sense mode (Q) a trail of glowing scent puffs (the game's own scent
+  effect) leads to the prey the game marks nearby.
+- **StarClan's guidance** (`[Guidance] On = 1`): in sense mode the game's quest-guidance trail leads to prey you can't
+  see yet; it moves on to new prey every in-game hour and after a catch.
+- **Fishing** (`[Fishing] On = 1`): walking up to a fishing spot startles the fish; keep still and they come back and
+  bite by chance (RiverClan x1.5).
+- **Wading** (on, `config/wading.ini`): the game has no swimming - water slows your cat (shallow / deep), RiverClan
+  cats only half as much. Read from the floor under each footstep.
+- **Specialisation** (`config/roles.ini Role = Hunter / Tracker / Fighter`): from a rank on, your cat is better at some
+  things and worse at others - Hunter catches more, Tracker fishes better and moves quieter, Fighter hits harder and
+  takes less in fights. Add your own roles in the ini.
+
+**With WaCa Clan Life** the season and weather change the odds (leaf-bare x0.6, rain x0.8 for hunting, x1.2 for
+fishing) and so does your cat's tiredness - received as cross-mod events, nothing to set up. Without it, the odds are
+just the ones above.
+
+Every roll is logged (`UE4SS.log`, `[WaCaHunting]`; `WaCaCore\WaCaNative.log`, `[hunt] landed on ...`).
+
+## Install
+Needs **UE4SS for Warrior Cats** ([Nexus](https://www.nexusmods.com/warriorcatsclansoftheforest/mods/2)) and
+**[WaCa Core](https://github.com/IkaronClaude/WaCa-Core)**. Extract the zip into the game's folder so that
+`Wrc\Binaries\Win64\ue4ss\Mods\WaCaHunting` exists - it turns itself on. Uninstall: delete that folder.
+
+Coming from the all-in-one WaCa ModKit 0.7? Its `hunting.ini`, `roles.ini` and `wading.ini` are this mod's - copy
+yours over.
+
+## For modders
+Events this mod sends and takes are in WaCa Core's [EVENTS.md](https://github.com/IkaronClaude/WaCa-Core/blob/main/docs/EVENTS.md):
+it takes `WorldFactors` (hunt, fish) and `TiredFactors` (hunt, damage) from any mod - so a mod of yours can make
+hunting easier or harder too - and sends `RoleFactors` and the cat's wading `SpeedFactor`.
+
+## Contributing
+Ideas for hunting, bug reports and pull requests are very welcome - see [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## AI disclosure
+Much of this code and documentation was written with AI assistance (Claude, by Anthropic), directed, play-tested and
+released by the author.
+
+## License
+Apache License 2.0 (see LICENSE).

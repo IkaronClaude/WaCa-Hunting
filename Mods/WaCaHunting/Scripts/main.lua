@@ -1,0 +1,27 @@
+-- WaCa Hunting: hunting with skill and chance - prey that hears you and flees, a catch chance instead of a sure thing,
+-- scent trails in sense mode, StarClan's guidance to prey, fishing with startled fish and bites by chance, water that
+-- slows your cat, and a specialisation for your cat (config/roles.ini). Works alone; with WaCa Clan Life the season,
+-- weather and your cat's tiredness change the odds too. Needs WaCa Core.
+local VERSION = "0.8.0"
+local WaCa = require("WaCa")
+
+local modDir = debug.getinfo(1, "S").source:match("^@(.+)[/\\]Scripts[/\\]main%.lua$") or "."
+local function log(fmt, ...) print(string.format("[WaCaHunting] " .. fmt .. "\n", ...)) end
+log("%s loaded", VERSION)
+if not WaCaNative_Command then
+    log("WaCa Core is not installed (or off) - this mod needs it: nothing applied")
+    return
+end
+
+-- hunting by chance / prey flee (config/hunting.ini)
+require("hunting").Init({ WaCa = WaCa, log = log, modDir = modDir })
+-- scent trails to prey in sense mode (config/hunting.ini [Scent])
+require("scent").Init({ WaCa = WaCa, log = log, modDir = modDir })
+-- StarClan's guidance to prey (config/hunting.ini [Guidance])
+require("guidance").Init({ WaCa = WaCa, log = log, modDir = modDir })
+-- fishing: startled fish, a bite by chance (config/hunting.ini [Fishing])
+require("fishing").Init({ WaCa = WaCa, log = log, modDir = modDir })
+-- wading: water slows the cat, RiverClan less (config/wading.ini) - through WaCa Core's speed
+require("wading").Init({ WaCa = WaCa, log = log, modDir = modDir })
+
+WaCa.Ready()
