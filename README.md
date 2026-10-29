@@ -7,7 +7,7 @@ in `config/hunting.ini` (experimental: feedback welcome).
   warrior 80%, deputy / leader 130%) x the prey's factor (rabbit 0.5), always at least a 5% critical miss; a miss and
   the prey gets away. Only prey is rolled - the sneak attack on cats stays the game's. A catch gives the EXP a fight
   against that prey gives. Landing from loud ground (the game's own noisy leaf litter), or just after leaving it: the
-  prey hears you and gets away. The chance shows under the game's hunt icon over the prey.
+  prey hears you and gets away. The chance shows under the game's icons over prey within 15 m (`[Chance] LabelRange`).
 - **Prey flee** (`[Prey] Flee = 1`): pounce prey that notices your cat runs away instead of just reacting.
 - **Scent trails** (`[Scent] Trails = 1`): in sense mode (Q) a trail of glowing scent puffs (the game's own scent
   effect) leads to the prey the game marks nearby.

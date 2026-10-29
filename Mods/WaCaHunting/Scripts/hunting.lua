@@ -9,7 +9,7 @@ local Hunting = {}
 local WaCa, log, modDir
 local cfg = { flee = false, distance = 2500, speed = 1.0 }
 local chance = { on = false, critMiss = 5, ranks = {}, factors = {}, kinds = {}, rank = nil, ifUnknown = nil, exp = true,
-                 world = 1 }      -- world: the season's x the weather's factor (weather.lua WorldFactors)
+                 world = 1, labelRange = 1500 }      -- world: the season's x the weather's factor (weather.lua WorldFactors)
 -- the cat's specialisation (config/roles.ini, tickets.md 13): active from MinRank on
 local role = { name = nil, minRank = "Warrior", roles = {}, active = nil }
 -- tiredness (exhaustion.lua TiredFactors): x hunting chance, x damage dealt
@@ -134,7 +134,28 @@ local function chanceFor(kindValue)
     return math.min(base * factor, 100 - chance.critMiss)
 end
 
-local widgetClass
+local widgetClass, canvasClass
+-- where the chance goes: the prey's own widget container (the game's icons over it - the alert "!", the level
+-- warning), right under the level warning - shown whenever the game shows that prey's icons. (It used to sit inside
+-- the insta-kill paw, which the game only shows for prey low enough to kill outright: a level-11 cat by level-13 field
+-- mice never saw a chance - VM 2026-10-29.) Returns the canvas and the level warning to sit under.
+local function chanceCanvas(character)
+    widgetClass = widgetClass or StaticFindObject("/Script/UMG.WidgetComponent")
+    canvasClass = canvasClass or StaticFindObject("/Script/UMG.CanvasPanel")
+    local comps = character:K2_GetComponentsByClass(widgetClass)
+    for i = 1, #comps do
+        local ok, canvas, lw = pcall(function()
+            local uw = comps[i]:get().Widget
+            local warning = uw and uw:IsValid() and uw.mcGuiLevelWarning
+            if not (warning and warning:IsValid()) then return nil end
+            local root = uw.WidgetTree.RootWidget
+            if root and root:IsValid() and canvasClass and root:IsA(canvasClass) then return root, warning end
+            return nil
+        end)
+        if ok and canvas then return canvas, lw end
+    end
+end
+
 local function instaKillCanvas(character)
     widgetClass = widgetClass or StaticFindObject("/Script/UMG.WidgetComponent")
     local comps = character:K2_GetComponentsByClass(widgetClass)       -- (elements: RemoteUnrealParam - :get())
@@ -150,6 +171,11 @@ local function instaKillCanvas(character)
     end
 end
 
+-- the labels made: { label path, prey path } - each shown only while its prey is near your cat (LabelRange): the
+-- prey's icon container counts as shown at any distance, so every prey in view carried its number - a row of tiny
+-- percentages along the horizon (VM 2026-10-29)
+local labels = {}
+
 function Hunting.LabelPrey()
     if not chance.on then return end
     local n = 0
@@ -158,20 +184,35 @@ function Hunting.LabelPrey()
             if not ch:IsValid() then return end
             local pct = chanceFor(ch.CharacterType)
             if not pct then return end
-            local canvas = instaKillCanvas(ch)
+            local canvas, warning = chanceCanvas(ch)
+            local under = true
+            if not canvas then canvas, under = instaKillCanvas(ch), false end
             if not canvas then return end
             local tree = canvas:GetOuter()
             local label = StaticFindObject(tree:GetFullName():gsub("^%S+ ", "") .. ".WaCaHuntChance")
             if not (label and label:IsValid()) then
                 label = StaticConstructObject(StaticFindObject("/Script/UMG.TextBlock"), tree, FName("WaCaHuntChance"))
                 local slot = canvas:AddChildToCanvas(label)
-                slot:SetAnchors({ Minimum = { X = 0.5, Y = 1 }, Maximum = { X = 0.5, Y = 1 } })
-                slot:SetAlignment({ X = 0.5, Y = 0 })
-                slot:SetPosition({ X = 0, Y = 4 })
+                if under and warning then
+                    -- (under the level warning: the same anchors, just below it)
+                    local ws = warning.Slot
+                    local a, al, pos, size = ws:GetAnchors(), ws:GetAlignment(), ws:GetPosition(), ws:GetSize()
+                    slot:SetAnchors({ Minimum = { X = a.Minimum.X, Y = a.Minimum.Y }, Maximum = { X = a.Maximum.X, Y = a.Maximum.Y } })
+                    slot:SetAlignment({ X = 0.5, Y = 0 })
+                    slot:SetPosition({ X = pos.X + size.X * (0.5 - al.X), Y = pos.Y + size.Y * (1 - al.Y) + 4 })
+                else
+                    slot:SetAnchors({ Minimum = { X = 0.5, Y = 1 }, Maximum = { X = 0.5, Y = 1 } })
+                    slot:SetAlignment({ X = 0.5, Y = 0 })
+                    slot:SetPosition({ X = 0, Y = 4 })
+                end
                 slot:SetAutoSize(true)
                 pcall(function() label:SetJustification(1) end)            -- centre
             end
             label:SetText(FText(string.format("%d%%", math.floor(pct + 0.5))))
+            local lp = label:GetFullName():gsub("^%S+ ", "")
+            local known = false
+            for _, e in ipairs(labels) do if e.label == lp then known = true end end
+            if not known then labels[#labels + 1] = { label = lp, prey = (ch:GetFullName():gsub("^%S+ ", "")) } end
             n = n + 1
         end)
     end
@@ -246,6 +287,7 @@ function Hunting.Init(c)
     local ch = ini["Chance"] or {}
     chance.on = (ch.On or "0") == "1"
     chance.critMiss = tonumber(ch.CriticalMiss or "") or chance.critMiss
+    chance.labelRange = (tonumber(ch.LabelRange or "") or 15) * 100
     if (ch.RankIfUnknown or "") ~= "" then chance.ifUnknown = ch.RankIfUnknown end
     for kind in (ch.PreyKinds or ""):gmatch("[^,%s]+") do chance.kinds[kind] = true end
     chance.exp = (ch.Experience or "1") ~= "0"
@@ -295,6 +337,40 @@ function Hunting.Init(c)
     end
     -- the chance under the icon: once the world is up, and again whenever new prey markers are built (respawns) -
     -- one pass per burst of them
+    local function showNear()
+        local pawn
+        for _, c in ipairs(FindAllOf("SwtPlayerController") or {}) do
+            if c:IsValid() and c.Pawn and c.Pawn:IsValid() then pawn = c.Pawn end
+        end
+        if not pawn then return end
+        local p = pawn:K2_GetActorLocation()
+        local keep = {}
+        for _, e in ipairs(labels) do
+            local label, prey = StaticFindObject(e.label), StaticFindObject(e.prey)
+            if label and label:IsValid() and prey and prey:IsValid() then
+                keep[#keep + 1] = e
+                local q = prey:K2_GetActorLocation()
+                local near = (q.X - p.X) ^ 2 + (q.Y - p.Y) ^ 2 <= chance.labelRange ^ 2
+                label:SetVisibility(near and 4 or 1)               -- (hit-test invisible / collapsed)
+            end
+        end
+        labels = keep
+    end
+    local ticks = 0
+    local function rangeLoop()
+        local ok, err = pcall(showNear)
+        ticks = ticks + 1
+        if not ok or ticks % 30 == 1 then
+            local shownN = 0
+            for _, e in ipairs(labels) do
+                pcall(function() if StaticFindObject(e.label):IsVisible() then shownN = shownN + 1 end end)
+            end
+            log("hunting: chance labels - %d tracked, %d shown within %.0f m%s", #labels, shownN, chance.labelRange / 100,
+                ok and "" or (" (" .. tostring(err) .. ")"))
+        end
+        ExecuteInGameThreadWithDelay(1000, rangeLoop)
+    end
+    ExecuteInGameThreadWithDelay(1000, rangeLoop)
     local labelPending = false
     local function labelSoon()
         if labelPending then return end
@@ -310,6 +386,8 @@ function Hunting.Init(c)
     end)
     WaCa.Watch("Construct", "/Game/Art/UXD/Blueprints/Controls/gui_actor_widgets/WBP_GuiLevelWarning.WBP_GuiLevelWarning_C", "WaCaPreyMarker", "post")
     WaCa.On("WaCaPreyMarker", labelSoon)
+    -- (and once now: the mod (re)loaded in the world - its labels are tracked again)
+    ExecuteInGameThreadWithDelay(5000, labelSoon)
     -- tiredness (exhaustion.lua): a tired cat hunts and fights worse
     WaCa.On("TiredFactors", function(hunt, damage)
         tiredHunt, tiredDamage = hunt or 1, damage or 1
@@ -326,9 +404,19 @@ function Hunting.Init(c)
         sendChance()
         labelSoon()
     end)
-    -- the cat's rank (WaCa.PlayerRank: its name suffix, then the save): read on the first save of a character
-    -- (the game saves right after loading one) and whenever the game saves a new rank (context "SavePlayerRank")
+    -- the cat's rank (WaCa.PlayerRank: a promotion seen, else its rank quests done): read on the first save of a
+    -- character (the game saves right after loading one), whenever the game saves a new rank (context
+    -- "SavePlayerRank") - and once now, for a mod (re)loaded with the world up (it missed that save: no chance, no
+    -- labels until the next one - VM 2026-10-29)
     local rankSlot
+    ExecuteInGameThreadWithDelay(3000, function()
+        if chance.rank or not WaCa.CurrentSlot() then return end
+        local ok, rank = pcall(WaCa.PlayerRank)
+        if ok and rank then
+            rankSlot = WaCa.CurrentSlot()
+            Hunting.SetRank(math.floor(rank))
+        end
+    end)
     WaCa.On("GameSaved", function(_, context)
         local slot = WaCa.CurrentSlot()
         if slot == rankSlot and not tostring(context):find("Rank") then return end
