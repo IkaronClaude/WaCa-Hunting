@@ -98,7 +98,7 @@ function Peace.Init(c)
     -- (a key press the game didn't turn into a pounce - out of reach, facing away - lapses: a pounce walk takes a few
     -- seconds; VM 2026-10-30)
     local pounce, pounceAt, loud = nil, 0, 0
-    local function pounceOn() if pounce and os.clock() - pounceAt > 20 then pounce = nil end return pounce end
+    local function pounceOn() if pounce and WaCa.Now() - pounceAt > 20 then pounce = nil end return pounce end
     local PLAYER_POUNCE = 72
     local function spotted(prey, why)
         if not (prey and prey:IsValid()) then return end
@@ -122,7 +122,7 @@ function Peace.Init(c)
             -- (the key reaches every screen - the HUD, its overlay, the controller: one pounce per prey; a prey that ran
             -- is gone)
             if prey and prey:IsValid() and listed[prey.CharacterType] and not gone[pathOf(prey)] then
-                pounce, pounceAt = pathOf(prey), os.clock()
+                pounce, pounceAt = pathOf(prey), WaCa.Now()
                 log("prey: the pounce on %s starts%s", prey:GetFName():ToString(), loud > 0 and " - on loud ground" or "")
                 if loud > 0 then spotted(prey, "it heard your cat on loud ground as the pounce began") pounce = nil end
                 return
