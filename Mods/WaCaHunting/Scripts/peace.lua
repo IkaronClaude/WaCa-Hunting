@@ -17,7 +17,7 @@ local Peace = {}
 local WaCa, log
 local listed = {}                   -- CharacterType value -> true
 local gone = {}                     -- prey path -> true (ran off)
-local cfg = { distance = 600, seconds = 1.5 }
+local cfg = { distance = 600, seconds = 1.5, sight = false, sightType = 5 }
 
 local function pathOf(o) return (o:GetFullName():gsub("^%S+ ", "")) end
 
@@ -71,6 +71,8 @@ function Peace.Init(c)
     if list == nil then list = "Mice, Squirrel, Rabbit, Bird" end
     cfg.distance = tonumber(p.RunDistance or "") or cfg.distance
     cfg.seconds = tonumber(p.FleeSeconds or "") or cfg.seconds
+    cfg.sight = p.SightDuringPounce == "1"
+    cfg.sightType = tonumber(p.SightType or "") or cfg.sightType
     local kinds = {}
     for k in tostring(list):gmatch("[^,%s]+") do kinds[k] = true end
     -- the kinds' values in the game's ESwtQuestCharacterType (WeakMice counts as Mice)
@@ -88,22 +90,63 @@ function Peace.Init(c)
     if #values == 0 then return end
     -- it detects your cat: off it goes
     WaCa.Watch("OnCharacterDetected", "/Script/Wrc.WrcRoamingEnemy", "WaCaPreyDetected", "post", "detectedCharacter")
+    local pounce, pounceAt, loud = nil, 0, 0
+    local spotted
     WaCa.On("WaCaPreyDetected", function(prey, who)
         local cat = playerPawn()
         if not (cat and who and who.IsValid and who:IsValid() and who:GetAddress() == cat:GetAddress()) then return end
+        if pounce and prey and prey:IsValid() and pathOf(prey) == pounce then
+            pounce = nil
+            spotted(prey, "it saw your cat coming during the pounce")
+            return
+        end
         runAway(prey, "it noticed your cat")
     end)
     -- THE POUNCE WALK: from the pounce key (the game's Player_Pounce, with your cat in a prey's pounce range) to the
     -- leap (Core's HuntPounce, started = 0)
     -- (a key press the game didn't turn into a pounce - out of reach, facing away - lapses: a pounce walk takes a few
     -- seconds; VM 2026-10-30)
-    local pounce, pounceAt, loud = nil, 0, 0
     local function pounceOn() if pounce and WaCa.Now() - pounceAt > 20 then pounce = nil end return pounce end
     local PLAYER_POUNCE = 72
-    local function spotted(prey, why)
+    function spotted(prey, why)
         if not (prey and prey:IsValid()) then return end
         WaCa.Command("HuntFail|" .. prey:GetFullName())
         runAway(prey, why)
+    end
+    -- SIGHT DURING THE WALK (operator 2026-10-30, "ideally also sight"): the game turns its detection off for the walk
+    -- (the prey's Hunted branch has no detection service); WaCa Core runs the game's own detection pass on the prey
+    -- every 0.25 s till the leap - the same rules (sight, sound, its cone), so a quiet approach from behind stays a
+    -- catch. Seen = the game's own OnCharacterDetected fires (handled above).
+    local detectService
+    local function watchWalk(path)
+        if not WaCaNative_HuntDetect then return end
+        local loggedSet = false
+        local function step()
+            if pounce ~= path then return end
+            local prey = StaticFindObject(path)
+            local cat = playerPawn()
+            if not (prey and prey:IsValid() and cat) then return end
+            if not (detectService and detectService:IsValid()) then detectService = FindFirstOf("BTService_DetectionTask") end
+            local comp = prey.ExplorationDetectionComponent
+            if not (detectService and comp and comp:IsValid()) then return end
+            WaCaNative_HuntDetect(detectService:GetAddress(), comp:GetAddress(), cfg.sightType)
+            local seen = false
+            pcall(function()
+                local set = comp.DetectedCharacters
+                for i = 1, #set do
+                    local a = set[i]
+                    if a and a:IsValid() and a:GetAddress() == cat:GetAddress() then seen = true end
+                end
+            end)
+            -- (in the component's set is not "noticed": it lists the cats in range - every quiet pounce from behind failed
+            -- on it, VM 2026-10-30; the game's decision is its OnCharacterDetected, handled above)
+            if seen and not loggedSet then
+                loggedSet = true
+                log("prey: %s has your cat in its detection set (not noticed yet)", prey:GetFName():ToString())
+            end
+            ExecuteInGameThreadWithDelay(250, step)
+        end
+        ExecuteInGameThreadWithDelay(250, step)
     end
     WaCa.Watch("OnListenCommand", "/Script/SwtEngine.SwtScreen", "WaCaPeacePounce", "pre", "Command")
     WaCa.On("WaCaPeacePounce", function(_, command)
@@ -124,7 +167,8 @@ function Peace.Init(c)
             if prey and prey:IsValid() and listed[prey.CharacterType] and not gone[pathOf(prey)] then
                 pounce, pounceAt = pathOf(prey), WaCa.Now()
                 log("prey: the pounce on %s starts%s", prey:GetFName():ToString(), loud > 0 and " - on loud ground" or "")
-                if loud > 0 then spotted(prey, "it heard your cat on loud ground as the pounce began") pounce = nil end
+                if loud > 0 then spotted(prey, "it heard your cat on loud ground as the pounce began") pounce = nil return end
+                if cfg.sight then watchWalk(pounce) end
                 return
             end
         end
