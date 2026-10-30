@@ -10,8 +10,10 @@ in `config/hunting.ini` (experimental: feedback welcome).
 - **Small prey runs, it doesn't fight** (on, `[Prey] NoFight = Mice, Squirrel, Rabbit, Bird`): a mouse, squirrel,
   rabbit or bird that notices your cat (the game's own detection - it hears you on loud ground unless you sneak, or
   sees you) runs off and is gone instead of charging you into battle; touching one starts no fight; a pounce that
-  misses ends with the prey gone. Rats stay hostile. `PounceFromJumpRange = 1`: the pounce only from jump range - you
-  sneak the last metres yourself instead of the game walking your cat in (its prey hear nothing during that walk).
+  misses ends with the prey gone (it bolts as your cat leaps). While the game walks your cat in for the pounce, loud
+  ground still gives it away - the prey runs and the leap catches nothing. Rats stay hostile.
+  `PounceFromJumpRange = 1`: the pounce only from jump range - you sneak the last metres yourself instead of the game
+  walking your cat in.
   Needs WaCa Core 1.0 or newer.
 - **No fresh-kill decay** (on, `[Pile] Decay = 0`): the clan's fresh-kill pile no longer runs down on the game's
   timer - hunting fills it; `Decay = 1` keeps the game's.
