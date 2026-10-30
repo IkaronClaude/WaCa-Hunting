@@ -1,6 +1,6 @@
 # WaCa Hunting
 
-Hunting with skill and chance in **Warrior Cats: Clans of the Forest** - every feature is off by default and turned on
+Hunting with skill and chance in **Warrior Cats: Clans of the Forest** - most features are off by default and turned on
 in `config/hunting.ini` (experimental: feedback welcome).
 
 - **Hunting by chance** (`[Chance] On = 1`): the pounce succeeds only by chance - your rank's chance (apprentice 20%,
@@ -9,6 +9,8 @@ in `config/hunting.ini` (experimental: feedback welcome).
   against that prey gives. Landing from loud ground (the game's own noisy leaf litter), or just after leaving it: the
   prey hears you and gets away. The chance shows under the game's icons over prey within 15 m (`[Chance] LabelRange`); on loud ground it says
   "0% - loud ground".
+- **No fresh-kill decay** (on, `[Pile] Decay = 0`): the clan's fresh-kill pile no longer runs down on the game's
+  timer - hunting fills it; `Decay = 1` keeps the game's.
 - **Prey flee** (`[Prey] Flee = 1`): pounce prey that notices your cat runs away instead of just reacting.
 - **Scent trails** (`[Scent] Trails = 1`): in sense mode (Q) a trail of glowing scent puffs (the game's own scent
   effect) leads to the prey the game marks nearby.
