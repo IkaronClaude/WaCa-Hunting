@@ -17,6 +17,8 @@ end
 require("hunting").Init({ WaCa = WaCa, log = log, modDir = modDir })
 -- the fresh-kill pile without the game's timed decay (hunting.ini [Pile])
 require("pile").Init({ WaCa = WaCa, log = log, modDir = modDir })
+-- small prey doesn't start fights when touched (hunting.ini [Prey] NoFight)
+require("peace").Init({ WaCa = WaCa, log = log, modDir = modDir })
 -- scent trails to prey in sense mode (config/hunting.ini [Scent])
 require("scent").Init({ WaCa = WaCa, log = log, modDir = modDir })
 -- StarClan's guidance to prey (config/hunting.ini [Guidance])
