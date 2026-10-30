@@ -9,8 +9,10 @@ in `config/hunting.ini` (experimental: feedback welcome).
   against that prey gives. Landing from loud ground (the game's own noisy leaf litter), or just after leaving it: the
   prey hears you and gets away. The chance shows under the game's icons over prey within 15 m (`[Chance] LabelRange`); on loud ground it says
   "0% - loud ground".
-- **Small prey doesn't fight** (on, `[Prey] NoFight = Mice, Squirrel, Rabbit, Bird`): touching a mouse, squirrel,
-  rabbit or bird starts no fight - you catch it with a pounce. Rats stay hostile. Needs WaCa Core 1.0 or newer.
+- **Small prey runs, it doesn't fight** (on, `[Prey] NoFight = Mice, Squirrel, Rabbit, Bird`): a mouse, squirrel,
+  rabbit or bird that notices your cat (the game's own detection - it hears you on loud ground unless you sneak) runs
+  off and is gone instead of charging you into battle; touching one starts no fight; a pounce that misses - or is
+  heard on loud ground while it plays - ends with the prey gone. Rats stay hostile. Needs WaCa Core 1.0 or newer.
 - **No fresh-kill decay** (on, `[Pile] Decay = 0`): the clan's fresh-kill pile no longer runs down on the game's
   timer - hunting fills it; `Decay = 1` keeps the game's.
 - **Prey flee** (`[Prey] Flee = 1`): pounce prey that notices your cat runs away instead of just reacting.
