@@ -6,13 +6,13 @@ in `config/hunting.ini` (experimental: feedback welcome).
 - **Hunting by chance** (`[Chance] On = 1`): the pounce succeeds only by chance - your rank's chance (apprentice 20%,
   warrior 80%, deputy / leader 130%) x the prey's factor (rabbit 0.5), always at least a 5% critical miss; a miss and
   the prey gets away. Only prey is rolled - the sneak attack on cats stays the game's. A catch gives the EXP a fight
-  against that prey gives. Landing from loud ground (the game's own noisy leaf litter), or just after leaving it: the
-  prey hears you and gets away. The chance shows under the game's icons over prey within 15 m (`[Chance] LabelRange`); on loud ground it says
-  "0% - loud ground".
+  against that prey gives. The chance shows under the game's icons over prey within 15 m (`[Chance] LabelRange`).
 - **Small prey runs, it doesn't fight** (on, `[Prey] NoFight = Mice, Squirrel, Rabbit, Bird`): a mouse, squirrel,
-  rabbit or bird that notices your cat (the game's own detection - it hears you on loud ground unless you sneak) runs
-  off and is gone instead of charging you into battle; touching one starts no fight; a pounce that misses - or is
-  heard on loud ground while it plays - ends with the prey gone. Rats stay hostile. Needs WaCa Core 1.0 or newer.
+  rabbit or bird that notices your cat (the game's own detection - it hears you on loud ground unless you sneak, or
+  sees you) runs off and is gone instead of charging you into battle; touching one starts no fight; a pounce that
+  misses ends with the prey gone. Rats stay hostile. `PounceFromJumpRange = 1`: the pounce only from jump range - you
+  sneak the last metres yourself instead of the game walking your cat in (its prey hear nothing during that walk).
+  Needs WaCa Core 1.0 or newer.
 - **No fresh-kill decay** (on, `[Pile] Decay = 0`): the clan's fresh-kill pile no longer runs down on the game's
   timer - hunting fills it; `Decay = 1` keeps the game's.
 - **Prey flee** (`[Prey] Flee = 1`): pounce prey that notices your cat runs away instead of just reacting.

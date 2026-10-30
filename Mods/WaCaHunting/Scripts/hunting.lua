@@ -87,7 +87,6 @@ local function baseChance()
 end
 
 -- seconds after loud ground the prey still hears the cat (a Tracker moves quieter)
-local function noiseWindow() return chance.noise * roleOf("noise") end
 
 -- the specialisation applies once the cat's rank reaches MinRank (ranks by the game's own order, ECharacterRank)
 -- combat: damage your cat deals / takes in the game's fights (combat.cpp) - the role's x tiredness
@@ -102,8 +101,8 @@ local function updateRole()
     if now == role.active then return end
     role.active = now
     if now then
-        log("hunting: your cat is a %s now (hunting x%.2f, fishing x%.2f, noise x%.2f, damage dealt x%.2f, taken x%.2f)",
-            now, roleOf("hunt"), roleOf("fish"), roleOf("noise"), roleOf("combat"), roleOf("guard"))
+        log("hunting: your cat is a %s now (hunting x%.2f, fishing x%.2f, damage dealt x%.2f, taken x%.2f)",
+            now, roleOf("hunt"), roleOf("fish"), roleOf("combat"), roleOf("guard"))
     end
     WaCa.Emit("RoleFactors", roleOf("hunt"), roleOf("fish"))
     sendCombat()
@@ -175,22 +174,6 @@ end
 -- prey's icon container counts as shown at any distance, so every prey in view carried its number - a row of tiny
 -- percentages along the horizon (VM 2026-10-29)
 local labels = {}
--- the cat on loud ground (or just off it): every prey hears it - no roll, it gets away (the label said 95% while the
--- pounce couldn't work, operator 2026-10-30)
-local heard = false
-local function chanceText(pct) return heard and "0% - loud ground" or string.format("%d%%", math.floor(pct + 0.5)) end
-
-local function relabel()
-    for _, e in ipairs(labels) do
-        pcall(function()
-            local label, prey = StaticFindObject(e.label), StaticFindObject(e.prey)
-            if not (label and label:IsValid() and prey and prey:IsValid()) then return end
-            local pct = chanceFor(prey.CharacterType)
-            if pct then label:SetText(FText(chanceText(pct))) end
-        end)
-    end
-end
-
 function Hunting.LabelPrey()
     if not chance.on then return end
     local n = 0
@@ -223,7 +206,7 @@ function Hunting.LabelPrey()
                 slot:SetAutoSize(true)
                 pcall(function() label:SetJustification(1) end)            -- centre
             end
-            label:SetText(FText(chanceText(pct)))
+            label:SetText(FText(string.format("%d%%", math.floor(pct + 0.5))))
             local lp = label:GetFullName():gsub("^%S+ ", "")
             local known = false
             for _, e in ipairs(labels) do if e.label == lp then known = true end end
@@ -306,8 +289,6 @@ function Hunting.Init(c)
     if (ch.RankIfUnknown or "") ~= "" then chance.ifUnknown = ch.RankIfUnknown end
     for kind in (ch.PreyKinds or ""):gmatch("[^,%s]+") do chance.kinds[kind] = true end
     chance.exp = (ch.Experience or "1") ~= "0"
-    chance.noise = tonumber(ch.NoiseWindow or "") or 3
-    if (ch.Noise or "1") == "0" then chance.noise = 0 end
     for name, v in pairs(ini["RankChance"] or {}) do
         if name ~= "__order" and tonumber(v) then chance.ranks[name] = tonumber(v) end
     end
@@ -322,7 +303,7 @@ function Hunting.Init(c)
     for section, sec in pairs(roles) do
         local name = section:match("^Role%.(.+)$")
         if name then
-            role.roles[name] = { hunt = tonumber(sec.Hunt or ""), fish = tonumber(sec.Fish or ""), noise = tonumber(sec.Noise or ""),
+            role.roles[name] = { hunt = tonumber(sec.Hunt or ""), fish = tonumber(sec.Fish or ""),
                                  combat = tonumber(sec.Combat or ""), guard = tonumber(sec.Guard or "") }
         end
     end
@@ -448,57 +429,8 @@ function Hunting.Init(c)
         if chance.exp then Hunting.GrantExperience(tonumber(kind)) end
     end)
     WaCa.On("HuntMissed", function(_, prey, _, kind, pct)
-        if pct == "heard" then
-            log("hunting: %s heard your cat on loud ground - it got away", pathOf(prey):match("[^.]+$"))
-        else
-            log("hunting: missed %s (chance %s%%) - it got away", pathOf(prey):match("[^.]+$"), pct)
-        end
+        log("hunting: missed %s (chance %s%%) - it got away", pathOf(prey):match("[^.]+$"), pct)
     end)
-    -- loud ground (the game's Loud movement areas - leaf litter): the cat on it, or just off it, is heard
-    if chance.noise > 0 then
-        local loudAreas = 0
-        local lastLeft
-        -- the areas' overlaps come from areas.cpp (AreaOverlap: area, actor, "1" / "0", flag) - their UFunctions never
-        -- pass through ProcessEvent and UE4SS's RegisterHook on them crashed the game (VM)
-        local inside = {}
-        WaCa.On("AreaOverlap", function(_, area, other, entering, flag)
-            if (tonumber(flag) or 0) & 32 == 0 then return end
-            local pawn
-            for _, c in ipairs(FindAllOf("SwtPlayerController") or {}) do
-                if c:IsValid() and c.Player and c.Pawn and c.Pawn:IsValid() then pawn = c.Pawn end
-            end
-            if not (pawn and other == pawn:GetFullName()) then return end
-            local now = entering == "1"
-            if now == (inside[area] or false) then return end
-            inside[area] = now
-            loudAreas = math.max(0, loudAreas + (now and 1 or -1))
-            WaCa.Command(string.format("HuntLoud|%d|%s", loudAreas > 0 and 1 or 0, tostring(noiseWindow())))
-            log("hunting: your cat is %s loud ground", loudAreas > 0 and "on" or "off")
-            -- (the labels follow: heard while on it and for the noise window after)
-            if loudAreas > 0 then
-                heard = true
-                relabel()
-            else
-                local left = os.clock()
-                lastLeft = left
-                ExecuteInGameThreadWithDelay(math.floor(noiseWindow() * 1000), function()
-                    if lastLeft ~= left or loudAreas > 0 then return end
-                    heard = false
-                    relabel()
-                end)
-            end
-        end)
-        WaCa.Command("HuntLoud|0|" .. tostring(noiseWindow()))
-        WaCa.On("ScreenShown", function(screen)
-            if not screen:GetClass():GetFName():ToString():find("^WBP_GuiHudGame") then return end
-            for _, area in ipairs(FindAllOf("SwtAdventureMovementModifierArea") or {}) do
-                if area:IsValid() then
-                    if WaCaNative_HookAreas then WaCaNative_HookAreas(area:GetAddress()) end
-                    break
-                end
-            end
-        end)
-    end
 end
 
 return Hunting

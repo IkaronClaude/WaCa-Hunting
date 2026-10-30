@@ -6,8 +6,7 @@
 -- * one that DETECTS your cat (the game's own detection: it hears you on loud ground unless you sneak, or sees you -
 --   AWrcRoamingEnemy::OnCharacterDetected) runs away instead of charging: its AI stops (the behaviour tree's chase),
 --   it dashes off from your cat and is gone after FleeSeconds - into the undergrowth;
--- * a pounce that misses - the roll, or heard on loud ground while the pounce plays (hunting.lua [Chance] Noise: the
---   game's own detection stops once the pounce starts) - ends the same way: the prey is gone.
+-- * a pounce whose chance roll misses (hunting.lua [Chance]) ends the same way: the prey is gone.
 -- WaCaNative.log: "[prey] ... - no fight"; UE4SS.log: "prey: ... runs off".
 local Peace = {}
 local WaCa, log
@@ -90,14 +89,56 @@ function Peace.Init(c)
         runAway(prey, "it noticed your cat")
     end)
     -- a pounce that missed: gone
-    WaCa.On("HuntMissed", function(_, preyName, _, _, pct)
+    WaCa.On("HuntMissed", function(_, preyName)
         local prey = StaticFindObject((tostring(preyName):gsub("^%S+ ", "")))
-        runAway(prey, pct == "heard" and "it heard your cat" or "the pounce missed")
+        runAway(prey, "the pounce missed")
     end)
     -- (a new world: the creatures there are new)
     WaCa.On("ScreenShown", function(screen)
         if screen:GetClass():GetFName():ToString():find("^WBP_GuiHudGame") then gone = {} end
     end)
+end
+
+-- POUNCE FROM JUMP RANGE ([Prey] PounceFromJumpRange = 1; operator 2026-10-30, an alternative): the game takes your cat
+-- over from its pounce range (the prey component's sphere, 4 m) and walks it to the jump (SneakAttackWalkOffset, 2 m) -
+-- and during that walk the prey's detection is off. With this on, the pounce range is the jump range: you sneak the
+-- last metres yourself, the game's own detection running all the way.
+local shrunk = {}                   -- prey component path -> true
+local function shrinkPounceRange()
+    local n = 0
+    for _, comp in ipairs(FindAllOf("SwtAdventurePreyComponent") or {}) do
+        pcall(function()
+            if not comp:IsValid() then return end
+            local id = pathOf(comp)
+            if shrunk[id] then return end
+            local jump = comp.SneakAttackWalkOffset
+            if not (jump and jump > 0) then return end
+            comp:SetSphereRadius(jump + 20, true)
+            shrunk[id] = true
+            n = n + 1
+        end)
+    end
+    if n > 0 then log("prey: %d prey can be pounced on from jump range only", n) end
+end
+
+function Peace.InitPounceRange(c)
+    local ini = c.WaCa.ReadIni(c.modDir .. "/config/hunting.ini") or {}
+    if ((ini["Prey"] or {}).PounceFromJumpRange or "0") ~= "1" then return end
+    log = log or c.log
+    local pending = false
+    local function soon()
+        if pending then return end
+        pending = true
+        ExecuteInGameThreadWithDelay(2000, function() pending = false pcall(shrinkPounceRange) end)
+    end
+    c.WaCa.On("ScreenShown", function(screen)
+        if screen:GetClass():GetFName():ToString():find("^WBP_GuiHudGame") then shrunk = {} soon() end
+    end)
+    -- (prey near the cat get their marker built then - new creatures have come)
+    c.WaCa.Watch("Construct", "/Game/Art/UXD/Blueprints/Controls/gui_actor_widgets/WBP_GuiLevelWarning.WBP_GuiLevelWarning_C",
+        "WaCaPounceRangePrey", "post")
+    c.WaCa.On("WaCaPounceRangePrey", soon)
+    soon()
 end
 
 return Peace
