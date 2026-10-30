@@ -6,7 +6,12 @@
 -- * one that DETECTS your cat (the game's own detection: it hears you on loud ground unless you sneak, or sees you -
 --   AWrcRoamingEnemy::OnCharacterDetected) runs away instead of charging: its AI stops (the behaviour tree's chase),
 --   it dashes off from your cat and is gone after FleeSeconds - into the undergrowth;
--- * a pounce whose chance roll misses (hunting.lua [Chance]) ends the same way: the prey is gone.
+-- * a pounce whose chance roll misses (hunting.lua [Chance]) ends the same way: the prey is gone - it bolts the moment
+--   your cat leaps (WaCa Core rolls at the jump);
+-- * THE POUNCE WALK (operator 2026-10-30): pressing pounce hands your cat to the game - it walks it in, then leaps - and
+--   during that walk the game's detection is off. Loud ground (the game's own Loud areas) still gives the cat away
+--   here: on it when the pounce starts, or stepping onto it before the leap - the prey spots it and runs, the pounce
+--   fails (Core's HuntFail); your cat's walk and leap carry on into nothing.
 -- WaCaNative.log: "[prey] ... - no fight"; UE4SS.log: "prey: ... runs off".
 local Peace = {}
 local WaCa, log
@@ -88,9 +93,74 @@ function Peace.Init(c)
         if not (cat and who and who.IsValid and who:IsValid() and who:GetAddress() == cat:GetAddress()) then return end
         runAway(prey, "it noticed your cat")
     end)
+    -- THE POUNCE WALK: from the pounce key (the game's Player_Pounce, with your cat in a prey's pounce range) to the
+    -- leap (Core's HuntPounce, started = 0)
+    -- (a key press the game didn't turn into a pounce - out of reach, facing away - lapses: a pounce walk takes a few
+    -- seconds; VM 2026-10-30)
+    local pounce, pounceAt, loud = nil, 0, 0
+    local function pounceOn() if pounce and os.clock() - pounceAt > 20 then pounce = nil end return pounce end
+    local PLAYER_POUNCE = 72
+    local function spotted(prey, why)
+        if not (prey and prey:IsValid()) then return end
+        WaCa.Command("HuntFail|" .. prey:GetFullName())
+        runAway(prey, why)
+    end
+    WaCa.Watch("OnListenCommand", "/Script/SwtEngine.SwtScreen", "WaCaPeacePounce", "pre", "Command")
+    WaCa.On("WaCaPeacePounce", function(_, command)
+        if tonumber(command) ~= PLAYER_POUNCE or pounceOn() then return end
+        local cat = playerPawn()
+        if not cat then return end
+        for _, comp in ipairs(FindAllOf("SwtAdventurePreyComponent") or {}) do
+            local prey
+            pcall(function()
+                local list = comp.ActorsInPounceRange
+                for i = 1, #list do
+                    local a = list[i]
+                    if a and a:IsValid() and a:GetAddress() == cat:GetAddress() then prey = comp:GetOwner() end
+                end
+            end)
+            -- (the key reaches every screen - the HUD, its overlay, the controller: one pounce per prey; a prey that ran
+            -- is gone)
+            if prey and prey:IsValid() and listed[prey.CharacterType] and not gone[pathOf(prey)] then
+                pounce, pounceAt = pathOf(prey), os.clock()
+                log("prey: the pounce on %s starts%s", prey:GetFName():ToString(), loud > 0 and " - on loud ground" or "")
+                if loud > 0 then spotted(prey, "it heard your cat on loud ground as the pounce began") pounce = nil end
+                return
+            end
+        end
+    end)
+    WaCa.On("HuntPounce", function(_, preyName, started)
+        if started == "0" then pounce = nil end
+    end)
+    -- the game's loud ground (its Loud movement areas, flag 32 - areas.cpp's AreaOverlap): the cat on it now
+    local inside = {}
+    WaCa.On("AreaOverlap", function(_, area, other, entering, flag)
+        if (tonumber(flag) or 0) & 32 == 0 then return end
+        local cat = playerPawn()
+        if not (cat and other == cat:GetFullName()) then return end
+        local now = entering == "1"
+        if now == (inside[area] or false) then return end
+        inside[area] = now
+        loud = math.max(0, loud + (now and 1 or -1))
+        if now and pounceOn() then
+            local prey = StaticFindObject(pounce)
+            pounce = nil
+            spotted(prey, "your cat stepped onto loud ground during the pounce")
+        end
+    end)
+    WaCa.On("ScreenShown", function(screen)
+        if not screen:GetClass():GetFName():ToString():find("^WBP_GuiHudGame") then return end
+        for _, area in ipairs(FindAllOf("SwtAdventureMovementModifierArea") or {}) do
+            if area:IsValid() then
+                if WaCaNative_HookAreas then WaCaNative_HookAreas(area:GetAddress()) end
+                break
+            end
+        end
+    end)
     -- a pounce that missed: gone
     WaCa.On("HuntMissed", function(_, preyName)
         local prey = StaticFindObject((tostring(preyName):gsub("^%S+ ", "")))
+        if pounce and prey and prey:IsValid() and pathOf(prey) == pounce then pounce = nil end
         runAway(prey, "the pounce missed")
     end)
     -- (a new world: the creatures there are new)
