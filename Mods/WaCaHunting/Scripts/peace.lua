@@ -27,7 +27,7 @@ local function playerPawn()
     end
 end
 
-local function runAway(prey, why)
+local function runAway(prey, why, from)
     if not (prey and prey:IsValid()) then return end
     local id = pathOf(prey)
     if gone[id] then return end
@@ -38,7 +38,7 @@ local function runAway(prey, why)
     local ok, err = pcall(function()
         local cat = playerPawn()
         local p = prey:K2_GetActorLocation()
-        local c = cat and cat:K2_GetActorLocation() or p
+        local c = from or (cat and cat:K2_GetActorLocation()) or p
         local dx, dy = p.X - c.X, p.Y - c.Y
         local len = math.sqrt(dx * dx + dy * dy)
         if len < 1 then dx, dy, len = 1, 0, 1 end
@@ -63,8 +63,39 @@ local function runAway(prey, why)
     end)
 end
 
+-- prey caught by someone else (a clanmate out hunting - WaCa Clan Life's jobs): gone at once, as a catch
+local function taken(prey, by)
+    if not (prey and prey:IsValid()) then return end
+    local id = pathOf(prey)
+    if gone[id] then return end
+    gone[id] = true
+    pcall(function()
+        prey:SetActorHiddenInGame(true)
+        prey:SetActorEnableCollision(false)
+        pcall(function() prey.BP_AdventureWidgetComponent:SetVisibility(false, true) end)
+        pcall(function() prey.BP_ExplorationMarker_WidgetComponent:SetVisibility(false, true) end)
+    end)
+    log("prey: %s caught by %s", prey:GetFName():ToString(), tostring(by))
+end
+
 function Peace.Init(c)
     WaCa, log = c.WaCa, c.log
+    -- (other mods - a clanmate's hunt: WaCa.Emit("PreyTaken", <prey path>, <who>) / ("PreyScare", <prey path>, x, y) -
+    -- caught and gone / it bolts away from x, y and is gone. Any prey kind: a clanmate's catch isn't the player's fight)
+    WaCa.On("PreyTaken", function(path, by)
+        ExecuteInGameThread(function() pcall(taken, StaticFindObject(tostring(path)), by) end)
+    end)
+    WaCa.On("PreyScare", function(path, x, y)
+        ExecuteInGameThread(function()
+            local prey = StaticFindObject(tostring(path))
+            local kind
+            pcall(function() kind = prey.CharacterType end)
+            local was = listed[kind]
+            listed[kind] = true                                        -- (any kind bolts from a clanmate)
+            pcall(runAway, prey, "a clanmate's pounce", { X = tonumber(x) or 0, Y = tonumber(y) or 0 })
+            listed[kind] = was
+        end)
+    end)
     local ini = WaCa.ReadIni(c.modDir .. "/config/hunting.ini") or {}
     local p = ini["Prey"] or {}
     local list = p.NoFight
