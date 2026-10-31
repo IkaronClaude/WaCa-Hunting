@@ -111,8 +111,86 @@ local function factorFor(t)
     return f
 end
 
+-- SWIMMING ([Swim], VM 2026-10-31): the game has no swim animation and no water volumes, so deep water was walked on
+-- its bed, 2.5 m under. Deeper than Enter cm over the feet, the cat swims: the movement goes FLYING (no gravity; the
+-- player's input still steers - VM: 3 m in 8 s) and a short tick holds it Sink cm under the surface (the input follows
+-- the camera's pitch - it sank 55 cm in 8 s without the hold). Back to walking where the water is under Leave cm deep
+-- (the bed under the surface) or there is no water surface over the cat (a bank, a teleport). Swim speed = the walk
+-- speed x Speed (RiverClan: x RiverClan). Event "Swim" (true / false) for other mods.
+local swim = { on = true, enter = 60, leave = 40, sink = 5, speed = 0.6, riverClan = 0.9 }
+local swimming, savedFly = false, nil
+local NOCOLOR = { R = 0, G = 0, B = 0, A = 0 }
+
+local function traceDown(pawn, x, y, top, bottom)
+    kismet = kismet or StaticFindObject("/Script/Engine.Default__KismetSystemLibrary")
+    local hit = {}
+    local ok, yes = pcall(function()
+        return kismet:LineTraceSingleForObjects(pawn, { X = x, Y = y, Z = top }, { X = x, Y = y, Z = bottom }, { 0 }, true,
+            { pawn }, 0, hit, true, NOCOLOR, NOCOLOR, 0)
+    end)
+    if ok and yes then return hit end
+end
+
+-- the water surface just over a swimming cat and the bed under it, or nil (no open water here - ice isn't)
+local function waterAt(pawn, p)
+    local h = traceDown(pawn, p.X, p.Y, p.Z + 60, p.Z - 200)
+    if not h or not (WaCa.HitMaterialName(h) or ""):find("^MI_WC_Water") then return nil end
+    local surface = h.ImpactPoint.Z
+    local b = traceDown(pawn, p.X, p.Y, surface - 2, surface - 3000)
+    return surface, b and b.ImpactPoint.Z or (surface - 3000)
+end
+
+local function stopSwim(pawn, why)
+    if not swimming then return end
+    swimming = false
+    pcall(function()
+        local cm = pawn.CharacterMovement
+        if savedFly then cm.MaxFlySpeed = savedFly end
+        cm:SetMovementMode(1, 0)
+    end)
+    current = nil                                -- (the next step sets the wading slow-down afresh)
+    log("swimming: out (%s)", why)
+    WaCa.Emit("Swim", false)
+end
+
+local function swimTick()
+    if not swimming then return end
+    local pawn = player()
+    if not pawn then swimming = false return end
+    pcall(function()
+        local p = pawn:K2_GetActorLocation()
+        local surface, bed = waterAt(pawn, p)
+        if not surface then stopSwim(pawn, "no water over the cat") return end
+        if surface - bed < swim.leave then stopSwim(pawn, string.format("%.0f cm deep here", surface - bed)) return end
+        local cm = pawn.CharacterMovement
+        if cm.MovementMode ~= 5 then cm:SetMovementMode(5, 0) end      -- (the game set it back - a landing, a stumble)
+        local z = surface - swim.sink
+        if math.abs(p.Z - z) > 2 then pawn:K2_SetActorLocation({ X = p.X, Y = p.Y, Z = z }, false, {}, false) end
+    end)
+    if swimming then ExecuteInGameThreadWithDelay(100, swimTick) end
+end
+
+local function startSwim(pawn, surface, depth)
+    swimming = true
+    local f = clan() == "RiverClan" and swim.riverClan or swim.speed
+    pcall(function()
+        local cm = pawn.CharacterMovement
+        savedFly = cm.MaxFlySpeed
+        cm.MaxFlySpeed = cm.MaxWalkSpeed * f
+        cm:SetMovementMode(5, 0)
+        local p = pawn:K2_GetActorLocation()
+        pawn:K2_SetActorLocation({ X = p.X, Y = p.Y, Z = surface - swim.sink }, false, {}, false)
+    end)
+    WaCa.Emit("SpeedFactor", "wading", 1)       -- (the swim speed is the slow-down while swimming)
+    log("swimming: deep water (%.0f cm) - the cat swims at x%.2f of its walk", depth, f)
+    WaCa.Emit("Swim", true)
+    ExecuteInGameThreadWithDelay(100, swimTick)
+end
+
+function Wading.Swimming() return swimming end
+
 local function onStep(_, mesh)
-    if not cfg.on or not mesh or not mesh:IsValid() then return end
+    if not cfg.on or swimming or not mesh or not mesh:IsValid() then return end
     local pawn = player()
     if not pawn then return end
     local owner = mesh:GetOwner()
@@ -128,6 +206,11 @@ local function onStep(_, mesh)
         depth = depthAt(pawn)
         -- (a plane level with the bank - 0 cm at the camp, VM - is dry ground)
         if depth >= cfg.minDepth then t = depth >= cfg.deepDepth and FLOOR_DEEP or FLOOR_WATER else depth = 0 end
+        if swim.on and depth >= swim.enter then
+            local feet = pawn:K2_GetActorLocation().Z - pawn.CapsuleComponent:GetScaledCapsuleHalfHeight()
+            startSwim(pawn, feet + depth, depth)
+            return
+        end
     end
     if not seenStep then
         seenStep = true
@@ -154,12 +237,20 @@ function Wading.Init(c)
     cfg.riverClan = tonumber(w.RiverClan or "") or cfg.riverClan
     cfg.deepDepth = tonumber(w.DeepDepth or "") or cfg.deepDepth
     cfg.minDepth = tonumber(w.MinDepth or "") or cfg.minDepth
+    local sw = ini["Swim"] or {}
+    swim.on = (sw.On or "1") == "1"
+    swim.enter = tonumber(sw.Enter or "") or swim.enter
+    swim.leave = tonumber(sw.Leave or "") or swim.leave
+    swim.sink = tonumber(sw.Sink or "") or swim.sink
+    swim.speed = tonumber(sw.Speed or "") or swim.speed
+    swim.riverClan = tonumber(sw.RiverClan or "") or swim.riverClan
     if not cfg.on then return end
     WaCa.Watch("Received_Notify", "/Game/Gameplay/Blueprints/BP_AnimStepNotify.BP_AnimStepNotify_C", "CatStep", "pre",
         "MeshComp")
     WaCa.On("CatStep", onStep)
-    log("wading: on (shallow x%.2f, deep x%.2f, RiverClan keeps %.0f%% of the slow-down)", cfg.shallow, cfg.deep,
-        cfg.riverClan * 100)
+    log("wading: on (shallow x%.2f, deep x%.2f, RiverClan keeps %.0f%% of the slow-down); swimming %s", cfg.shallow,
+        cfg.deep, cfg.riverClan * 100, swim.on and string.format("from %.0f cm deep (x%.2f, RiverClan x%.2f)", swim.enter,
+        swim.speed, swim.riverClan) or "off")
 end
 
 return Wading

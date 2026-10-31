@@ -33,6 +33,9 @@ in `config/hunting.ini` (experimental: feedback welcome).
 - **Wading** (on, `config/wading.ini`): the game has no swimming - water slows your cat (shallow / deep), RiverClan
   cats only half as much. Read at each footstep: the floor's type, or - the RiverClan river, terrain under a water
   surface - how far below the water's surface your cat stands (`DeepDepth`, `MinDepth`).
+- **Swimming** (on, `wading.ini [Swim]`): in water deeper than 60 cm your cat swims - held just under the surface
+  instead of walking on the riverbed, at 0.6 of its walking speed (RiverClan 0.9); back on its feet where the water
+  gets shallow or ends. No paddling animation (the game has none). Other mods hear the `Swim` event.
 - **Specialisation** (`config/roles.ini Role = Hunter / Tracker / Fighter`): from a rank on, your cat is better at some
   things and worse at others - Hunter catches more, Tracker fishes better and moves quieter, Fighter hits harder and
   takes less in fights. Add your own roles in the ini.
