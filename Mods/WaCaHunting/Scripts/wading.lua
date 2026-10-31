@@ -95,9 +95,8 @@ local function depthAt(pawn)
                 { 0 }, true, { pawn }, 0, hit, true, { R = 0, G = 0, B = 0, A = 0 }, { R = 0, G = 0, B = 0, A = 0 }, 0)
         end)
         if not (ok and yes) then return end
-        local comp = hit.Component
-        if tostring(comp):match("^FWeakObjectPtr") then comp = comp:Get() end
-        local name = comp:GetMaterial(0):GetFName():ToString()
+        local name = WaCa.HitMaterialName(hit)
+        if not name then return end
         -- (ice too - WaCa Clan Life's frozen water: on it the cat is at its surface, dry; through a hole, below it)
         if (name:find("^MI_WC_Water") or name:find("WaCaIce")) and hit.ImpactPoint.Z > feet then depth = hit.ImpactPoint.Z - feet end
     end)
