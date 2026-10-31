@@ -117,7 +117,7 @@ end
 -- the camera's pitch - it sank 55 cm in 8 s without the hold). Back to walking where the water is under Leave cm deep
 -- (the bed under the surface) or there is no water surface over the cat (a bank, a teleport). Swim speed = the walk
 -- speed x Speed (RiverClan: x RiverClan). Event "Swim" (true / false) for other mods.
-local swim = { on = true, enter = 60, leave = 40, sink = 5, speed = 0.6, riverClan = 0.9 }
+local swim = { on = true, enter = 60, leave = 40, sink = 5, speed = 0.6, riverClan = 0.9, climb = 80 }
 local swimming, savedFly = false, nil
 local NOCOLOR = { R = 0, G = 0, B = 0, A = 0 }
 
@@ -153,6 +153,23 @@ local function stopSwim(pawn, why)
     WaCa.Emit("Swim", false)
 end
 
+-- a bank within reach ahead (the way the player steers): ground - not water - 70 cm on, no higher than Climb cm over the
+-- cat and not under the surface -> out onto it (a steep bank, deep right up to it, held a swimming cat in the river)
+local function climbOut(pawn, p, surface)
+    local dir = pawn:GetLastMovementInputVector()
+    local len = math.sqrt(dir.X * dir.X + dir.Y * dir.Y)
+    if len < 0.1 then return false end
+    local ax, ay = p.X + dir.X / len * 70, p.Y + dir.Y / len * 70
+    local h = traceDown(pawn, ax, ay, p.Z + swim.climb, p.Z - 150)
+    if not h or (WaCa.HitMaterialName(h) or ""):find("^MI_WC_Water") then return false end
+    local gz = h.ImpactPoint.Z
+    if gz < surface - 5 then return false end
+    stopSwim(pawn, string.format("climbed out onto the bank, %.0f cm over the water", gz - surface))
+    local half = pawn.CapsuleComponent:GetScaledCapsuleHalfHeight()
+    pawn:K2_SetActorLocation({ X = ax, Y = ay, Z = gz + half + 2 }, false, {}, true)
+    return true
+end
+
 local function swimTick()
     if not swimming then return end
     local pawn = player()
@@ -162,6 +179,7 @@ local function swimTick()
         local surface, bed = waterAt(pawn, p)
         if not surface then stopSwim(pawn, "no water over the cat") return end
         if surface - bed < swim.leave then stopSwim(pawn, string.format("%.0f cm deep here", surface - bed)) return end
+        if climbOut(pawn, p, surface) then return end
         local cm = pawn.CharacterMovement
         if cm.MovementMode ~= 5 then cm:SetMovementMode(5, 0) end      -- (the game set it back - a landing, a stumble)
         local z = surface - swim.sink
@@ -244,6 +262,7 @@ function Wading.Init(c)
     swim.sink = tonumber(sw.Sink or "") or swim.sink
     swim.speed = tonumber(sw.Speed or "") or swim.speed
     swim.riverClan = tonumber(sw.RiverClan or "") or swim.riverClan
+    swim.climb = tonumber(sw.Climb or "") or swim.climb
     if not cfg.on then return end
     WaCa.Watch("Received_Notify", "/Game/Gameplay/Blueprints/BP_AnimStepNotify.BP_AnimStepNotify_C", "CatStep", "pre",
         "MeshComp")
