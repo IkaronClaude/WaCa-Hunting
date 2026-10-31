@@ -17,6 +17,9 @@ in `config/hunting.ini` (experimental: feedback welcome).
   Needs WaCa Core 1.0 or newer.
 - **No fresh-kill decay** (on, `[Pile] Decay = 0`): the clan's fresh-kill pile no longer runs down on the game's
   timer - hunting fills it; `Decay = 1` keeps the game's.
+- **Everything onto the pile** (on, `[Pile] Deposit = 1`): when you open the pile's screen (talking to the pile's
+  cat), every kind of fresh-kill you carry goes on - as much as the pile takes (the game's own limit: it stays under
+  full) - done with the screen's own buttons, so the game counts it as yours. `Close = 1` closes the screen after.
 - **Prey flee** (`[Prey] Flee = 1`): pounce prey that notices your cat runs away instead of just reacting.
 - **Scent trails** (`[Scent] Trails = 1`): in sense mode (Q) a trail of glowing scent puffs (the game's own scent
   effect) leads to the prey the game marks nearby.
