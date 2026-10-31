@@ -31,7 +31,8 @@ in `config/hunting.ini` (experimental: feedback welcome).
 - **Fishing** (`[Fishing] On = 1`): walking up to a fishing spot startles the fish; keep still and they come back and
   bite by chance (RiverClan x1.5).
 - **Wading** (on, `config/wading.ini`): the game has no swimming - water slows your cat (shallow / deep), RiverClan
-  cats only half as much. Read from the floor under each footstep.
+  cats only half as much. Read at each footstep: the floor's type, or - the RiverClan river, terrain under a water
+  surface - how far below the water's surface your cat stands (`DeepDepth`, `MinDepth`).
 - **Specialisation** (`config/roles.ini Role = Hunter / Tracker / Fighter`): from a rank on, your cat is better at some
   things and worse at others - Hunter catches more, Tracker fishes better and moves quieter, Fighter hits harder and
   takes less in fights. Add your own roles in the ini.

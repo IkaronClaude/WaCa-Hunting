@@ -5,10 +5,16 @@
 -- Event-driven: the game's step notify (BP_AnimStepNotify - VM 2026-10-28: the one the cat's walk raises; not the C++
 -- USwtAdventureStepModifierNotifyState) fires on every footstep of every cat - it is ONE object per animation, so the watch hands over the stepping mesh (its "MeshComp") and only the player's own
 -- steps count. The floor under the cat is the movement component's current floor (its hit's physical material).
+--
+-- THE RIVER BY ITS SURFACE (VM 2026-10-31): RiverClan's riverbed is the terrain mesh - its floor reads Dirt / Rocks,
+-- never Water - and the water is a flat plane (MI_WC_Water_*) with no collision, one-sided (invisible from below). So
+-- the water planes are made to answer queries (no channel blocks them - nothing walks on them), and at each step a
+-- trace from above the cat finds a water surface over its feet: under DeepDepth = shallow, more = deep. VM: 18 cm at
+-- the camp's ford, 2.5 m in the river beyond.
 local Wading = {}
 
 local WaCa, log
-local cfg = { on = false, shallow = 0.8, deep = 0.6, riverClan = 0.5 }
+local cfg = { on = false, shallow = 0.8, deep = 0.6, riverClan = 0.5, deepDepth = 35, minDepth = 5 }
 local FLOOR_DEEP, FLOOR_WATER = 3, 4          -- EAdventurePhysicalFloorType
 local current = nil                           -- the floor type the last step was on (nil = not known yet)
 local physClass = nil
@@ -54,6 +60,49 @@ local function floorType(pawn)
     return ok and t or nil
 end
 
+-- the water planes answer queries (QueryOnly, every channel ignored: a trace for world-static objects finds them, no cat
+-- or camera bumps into them); again every so many steps - levels stream in as the cat travels
+local planes, stepsSince = 0, 0
+local function readyPlanes()
+    local n = 0
+    for _, c in ipairs(FindAllOf("StaticMeshComponent") or {}) do
+        pcall(function()
+            local m = c:GetMaterial(0)
+            if m and m:IsValid() and m:GetFName():ToString():find("^MI_WC_Water") then
+                if c:GetCollisionEnabled() == 0 then
+                    c:SetCollisionResponseToAllChannels(0)
+                    c:SetCollisionEnabled(1)
+                end
+                n = n + 1
+            end
+        end)
+    end
+    if n ~= planes then log("wading: %d water surfaces in the world", n) end
+    planes = n
+end
+
+-- how deep the cat stands in water (cm; 0 = dry): the first world-static surface above its feet, if it is water
+local kismet
+local function depthAt(pawn)
+    kismet = kismet or StaticFindObject("/Script/Engine.Default__KismetSystemLibrary")
+    local depth = 0
+    pcall(function()
+        local p = pawn:K2_GetActorLocation()
+        local feet = p.Z - pawn.CapsuleComponent:GetScaledCapsuleHalfHeight()
+        local hit = {}
+        local ok, yes = pcall(function()
+            return kismet:LineTraceSingleForObjects(pawn, { X = p.X, Y = p.Y, Z = feet + 400 }, { X = p.X, Y = p.Y, Z = feet - 30 },
+                { 0 }, true, { pawn }, 0, hit, true, { R = 0, G = 0, B = 0, A = 0 }, { R = 0, G = 0, B = 0, A = 0 }, 0)
+        end)
+        if not (ok and yes) then return end
+        local comp = hit.Component
+        if tostring(comp):match("^FWeakObjectPtr") then comp = comp:Get() end
+        local name = comp:GetMaterial(0):GetFName():ToString()
+        if name:find("^MI_WC_Water") and hit.ImpactPoint.Z > feet then depth = hit.ImpactPoint.Z - feet end
+    end)
+    return depth
+end
+
 -- the slow-down for a floor: 1 on dry ground; RiverClan cats lose only part of it (RiverClan = 0.5: half)
 local function factorFor(t)
     local f = 1
@@ -69,6 +118,17 @@ local function onStep(_, mesh)
     local owner = mesh:GetOwner()
     if not (owner and owner:IsValid() and owner:GetAddress() == pawn:GetAddress()) then return end
     local t = floorType(pawn)
+    stepsSince = stepsSince + 1
+    if planes == 0 or stepsSince >= 300 then
+        stepsSince = 0
+        readyPlanes()
+    end
+    local depth = 0
+    if t ~= FLOOR_WATER and t ~= FLOOR_DEEP then
+        depth = depthAt(pawn)
+        -- (a plane level with the bank - 0 cm at the camp, VM - is dry ground)
+        if depth >= cfg.minDepth then t = depth >= cfg.deepDepth and FLOOR_DEEP or FLOOR_WATER else depth = 0 end
+    end
     if not seenStep then
         seenStep = true
         log("wading: the cat's steps are read (floor type %s)", tostring(t))
@@ -79,7 +139,8 @@ local function onStep(_, mesh)
     local f = factorFor(t)
     WaCa.Emit("SpeedFactor", "wading", f)
     local wet = t == FLOOR_WATER or t == FLOOR_DEEP
-    if wet then log("wading: %s water - speed x%.2f", t == FLOOR_DEEP and "deep" or "shallow", f)
+    if wet then log("wading: %s water%s - speed x%.2f", t == FLOOR_DEEP and "deep" or "shallow",
+        depth > 0 and string.format(" (%.0f cm)", depth) or "", f)
     elseif wasWet then log("wading: out of the water") end
 end
 
@@ -91,6 +152,8 @@ function Wading.Init(c)
     cfg.shallow = tonumber(w.Shallow or "") or cfg.shallow
     cfg.deep = tonumber(w.Deep or "") or cfg.deep
     cfg.riverClan = tonumber(w.RiverClan or "") or cfg.riverClan
+    cfg.deepDepth = tonumber(w.DeepDepth or "") or cfg.deepDepth
+    cfg.minDepth = tonumber(w.MinDepth or "") or cfg.minDepth
     if not cfg.on then return end
     WaCa.Watch("Received_Notify", "/Game/Gameplay/Blueprints/BP_AnimStepNotify.BP_AnimStepNotify_C", "CatStep", "pre",
         "MeshComp")
