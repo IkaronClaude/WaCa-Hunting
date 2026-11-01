@@ -154,17 +154,29 @@ local function stopSwim(pawn, why)
 end
 
 -- a bank within reach ahead (the way the player steers): ground - not water - 70 cm on, no higher than Climb cm over the
--- cat and not under the surface -> out onto it (a steep bank, deep right up to it, held a swimming cat in the river)
+-- cat and not under the surface, or water there under Leave cm deep -> out onto it (a steep bank, deep right up to it,
+-- held a swimming cat in the river)
 local function climbOut(pawn, p, surface)
     local dir = pawn:GetLastMovementInputVector()
     local len = math.sqrt(dir.X * dir.X + dir.Y * dir.Y)
     if len < 0.1 then return false end
     local ax, ay = p.X + dir.X / len * 70, p.Y + dir.Y / len * 70
     local h = traceDown(pawn, ax, ay, p.Z + swim.climb, p.Z - 150)
-    if not h or (WaCa.HitMaterialName(h) or ""):find("^MI_WC_Water") then return false end
+    if not h then return false end
     local gz = h.ImpactPoint.Z
-    if gz < surface - 5 then return false end
-    stopSwim(pawn, string.format("climbed out onto the bank, %.0f cm over the water", gz - surface))
+    local why
+    if (WaCa.HitMaterialName(h) or ""):find("^MI_WC_Water") then
+        -- (water ahead - but over a shelf: the bank under a plane that reaches over it - VM 2026-10-31: a swimming cat
+        -- wedged against terrain 30 cm under the surface, a flying cat steps up nothing - out onto the shelf)
+        local bed = traceDown(pawn, ax, ay, gz - 2, gz - 3000)
+        if not bed or gz - bed.ImpactPoint.Z >= swim.leave then return false end
+        why = string.format("onto the shallows ahead, %.0f cm deep", gz - bed.ImpactPoint.Z)
+        gz = bed.ImpactPoint.Z
+    else
+        if gz < surface - 5 then return false end
+        why = string.format("climbed out onto the bank, %.0f cm over the water", gz - surface)
+    end
+    stopSwim(pawn, why)
     local half = pawn.CapsuleComponent:GetScaledCapsuleHalfHeight()
     pawn:K2_SetActorLocation({ X = ax, Y = ay, Z = gz + half + 2 }, false, {}, true)
     return true
