@@ -87,8 +87,29 @@ local function onArea(entering, areaName, otherName)
     end
 end
 
+-- A RELOAD OF THIS MOD (the story check's Watch reloads WaCa Hunting when a pack's roles.ini is saved): the areas the
+-- copy before armed are listed in Saved/WaCaFishingAreas.ini and removed when the spots are armed again (it ran
+-- twice: 13 areas, the known "reload-only" note); each spot is set to fish-here when armed - a reload while the fish
+-- were startled left the spot's hint off and its interaction off for good.
+local function areasPath() return WaCa.SaveDir() .. "/../WaCaFishingAreas.ini" end
+local function dropOldAreas()
+    local n = 0
+    for k, path in pairs((WaCa.ReadIni(areasPath()) or {})["Areas"] or {}) do
+        local a = k ~= "__order" and StaticFindObject(path)
+        if a and a:IsValid() then pcall(function() a:K2_DestroyActor() end) n = n + 1 end
+    end
+    if n > 0 then log("fishing: %d area(s) from before a reload removed", n) end
+end
+local function keepAreas()
+    local sec, order = {}, {}
+    for path in pairs(spots) do order[#order + 1] = "a" .. (#order + 1) sec[order[#order]] = path end
+    sec.__order = order
+    pcall(WaCa.WriteIni, areasPath(), { Areas = sec, __order = { "Areas" } }, "; WaCa Hunting - the fishing spots' areas")
+end
+
 -- a trigger box of the game's own movement-modifier kind on every fishing spot (flag None)
 local function armSpots()
+    pcall(dropOldAreas)
     -- the game's own Blueprint of it (its overlap is bound there - a bare native one never reports), flag cleared
     local areaClass
     for _, a in ipairs(FindAllOf("SwtAdventureMovementModifierArea") or {}) do
@@ -120,6 +141,8 @@ local function armSpots()
             area.TriggerBox:SetCollisionProfileName(FName("OverlapAllDynamic"), true)
             area.TriggerBox:SetBoxExtent({ X = cfg.radius, Y = cfg.radius, Z = 200 }, true)
             spots[pathOf(area)] = { spot = list[i], inside = false, gen = 0, state = "here" }
+            setFish(spots[pathOf(area)], true)
+            keepAreas()
             n = n + 1
         end)
         if not ok then log("fishing: a spot couldn't be armed (%s)", tostring(err)) end
@@ -175,6 +198,18 @@ function Fishing.Init(c)
             local ok, err = pcall(armSpots)
             if not ok then log("fishing: arming failed (%s)", tostring(err)) end
         end)
+    end)
+    -- (a fresh game: a list left from another session is cleared unread - object names come round again, and one could
+    -- name the game's own noise areas)
+    if not WaCa.CurrentSlot() then
+        pcall(WaCa.WriteIni, areasPath(), { Areas = { __order = {} }, __order = { "Areas" } }, "; WaCa Hunting - the fishing spots' areas")
+    end
+    -- (a reload with the world up - no new HUD to wait for: armed a few seconds in, the world long streamed in)
+    ExecuteInGameThreadWithDelay(5000, function()
+        if armed or not WaCa.CurrentSlot() then return end
+        armed = true
+        local ok, err = pcall(armSpots)
+        if not ok then log("fishing: arming failed (%s)", tostring(err)) end
     end)
 end
 
