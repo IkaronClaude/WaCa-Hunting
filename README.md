@@ -24,6 +24,9 @@ in `config/hunting.ini` (experimental: feedback welcome).
   cat), every kind of fresh-kill you carry goes on - as much as the pile takes (the game's own limit: it stays under
   full) - done with the screen's own buttons, so the game counts it as yours. `Close = 1` closes the screen after.
 - **Prey flee** (`[Prey] Flee = 1`): pounce prey that notices your cat runs away instead of just reacting.
+- **The wind** (`[Wind] On = 1`): the wind blows from a direction that turns every few in-game hours (said on screen:
+  "The wind blows from the north-west"). Prey that hunts by scent (mice, squirrels, rabbits - not birds) smells your cat
+  when it is upwind within 15 m and notices it, as if it had heard it - come at your prey with the wind in your face.
 - **Scent trails** (`[Scent] Trails = 1`): in sense mode (Q) a trail of glowing scent puffs (the game's own scent
   effect) leads to the prey the game marks nearby.
 - **StarClan's guidance** (`[Guidance] On = 1`): in sense mode the game's quest-guidance trail leads to prey you can't
