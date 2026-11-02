@@ -31,9 +31,12 @@ local function flee(preyName, catName)
         local id = prey:GetFullName()
         if cfg.speed ~= 1.0 and not boosted[id] then
             boosted[id] = true
-            pcall(function() prey.CharacterMovement.MaxWalkSpeed = prey.CharacterMovement.MaxWalkSpeed * cfg.speed end)
+            local move = WaCa.Live(prey.CharacterMovement)
+            if move then move.MaxWalkSpeed = move.MaxWalkSpeed * cfg.speed end
         end
-        StaticFindObject("/Script/AIModule.Default__AIBlueprintHelperLibrary"):SimpleMoveToLocation(prey:GetController(), to)
+        local controller = WaCa.Live(prey:GetController())
+        if not controller then return end
+        StaticFindObject("/Script/AIModule.Default__AIBlueprintHelperLibrary"):SimpleMoveToLocation(controller, to)
         log("prey: %s flees from %s (%.0f units away)", prey:GetFName():ToString(), cat:GetFName():ToString(), cfg.distance)
     end)
     if not ok then log("prey: flee failed (%s)", tostring(err)) end
@@ -163,7 +166,9 @@ local function instaKillCanvas(character)
             local uw = comps[i]:get().Widget
             local lw = uw and uw:IsValid() and uw.mcGuiLevelWarning
             if not (lw and lw:IsValid()) then return nil end
-            local c = StaticFindObject(lw.WidgetTree:GetFullName():gsub("^%S+ ", "") .. ".CanvasEnemyInstaKill")
+            local tree = WaCa.Live(lw.WidgetTree)
+            if not tree then return nil end
+            local c = StaticFindObject(tree:GetFullName():gsub("^%S+ ", "") .. ".CanvasEnemyInstaKill")
             return c and c:IsValid() and c or nil
         end)
         if ok and canvas then return canvas end
