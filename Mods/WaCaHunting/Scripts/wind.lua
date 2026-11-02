@@ -11,7 +11,7 @@ local Wind = {}
 
 local WaCa, log
 local cfg = { on = false, range = 1500, cone = 45, kinds = {}, everyHours = 3, drift = 60, announce = true,
-              again = 20 }
+              again = 20, factors = {}, wary = 2 }
 local from                     -- the direction the wind comes FROM (yaw, degrees: 0 = north, 90 = east)
 local smelt = {}               -- prey path -> os.clock() when it last smelt your cat
 local preyValues
@@ -67,13 +67,18 @@ local function check()
             local q = c:K2_GetActorLocation()
             local dx, dy = q.X - p.X, q.Y - p.Y
             local d = math.sqrt(dx * dx + dy * dy)
-            if d > cfg.range or d < 1 then return end
+            -- (harder prey is warier - operator 2026-10-27 "by prey difficulty": [PreyFactor] 0.5 (a rabbit) smells your
+            -- cat from twice as far, up to Wary x Range)
+            local f = cfg.factors[kind] or 1
+            local range = cfg.range * math.min(cfg.wary, math.max(1, 1 / math.max(f, 0.01)))
+            if d > range or d < 1 then return end
             -- (cat -> prey along the wind: the scent reaches it)
             if (dx * wx + dy * wy) / d < cosCone then return end
             local path = (c:GetFullName():gsub("^%S+ ", ""))
             if smelt[path] and now - smelt[path] < cfg.again then return end
             smelt[path] = now
-            log("wind: a %s smells your cat (upwind of it, %.1f m) - it notices it", kind, d / 100)
+            log("wind: a %s smells your cat (upwind of it, %.1f m; it smells to %.0f m) - it notices it", kind, d / 100,
+                range / 100)
             WaCa.Emit("PreyScented", c, kind, d)
             c:OnCharacterDetected(pawn)
         end)
@@ -91,6 +96,10 @@ function Wind.Init(c)
     cfg.drift = tonumber(w.Drift or "") or cfg.drift
     cfg.announce = (w.Announce or "1") == "1"
     for k in (w.Kinds or "Mice, Squirrel, Rabbit"):gmatch("[^,%s]+") do cfg.kinds[k] = true end
+    cfg.wary = tonumber(w.Wary or "") or cfg.wary
+    for k, v in pairs(ini["PreyFactor"] or {}) do
+        if k ~= "__order" and tonumber(v) then cfg.factors[k] = tonumber(v) end
+    end
     log("wind: %s (scent reaches %.0f m downwind, cone %d deg)", cfg.on and "on" or "off", cfg.range / 100, cfg.cone)
     if not cfg.on then return end
     -- (the first wind when the world is up; it turns every EveryHours in-game hours - WaCa Clan Life's clock - by up to
