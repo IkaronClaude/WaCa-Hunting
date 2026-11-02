@@ -11,7 +11,7 @@ local cfg = { flee = false, distance = 2500, speed = 1.0 }
 local chance = { on = false, critMiss = 5, ranks = {}, factors = {}, kinds = {}, rank = nil, ifUnknown = nil, exp = true,
                  world = 1, labelRange = 1500 }      -- world: the season's x the weather's factor (weather.lua WorldFactors)
 -- the cat's specialisation (config/roles.ini, tickets.md 13): active from MinRank on
-local role = { name = nil, minRank = "Warrior", roles = {}, active = nil }
+local role = { name = nil, minRank = "Warrior", roles = {}, active = nil, ask = true, question = nil, order = {} }
 -- tiredness (exhaustion.lua TiredFactors): x hunting chance, x damage dealt
 local tiredHunt, tiredDamage = 1, 1
 local hooked, huntHooked = false, false
@@ -264,7 +264,44 @@ local function loadSaveRole()
     local own = ((WaCa.ReadIni(saveRoleFile() or "") or {})["Specialisation"] or {}).Role
     role.name = (own and own ~= "" and role.roles[own]) and own or iniRole
     if own and own ~= "" then log("hunting: this save's role: %s", own) end
+    askRoleSoon()
 end
+-- THE PLAYER CHOOSES (tickets.md 13 "choosing the role in game", 2026-11-02 - with Clan Life's Choice step): when the
+-- cat reaches MinRank and neither roles.ini's Role nor this save names one, a Clan Life scene asks which role it takes
+-- (roles.ini [Specialisation] Ask = 0 turns it off; Question = the text; a [Role.<Name>] Label = its answer's words;
+-- the first four roles in the file's order). The answer sets the save's role as SetSpecialisation does. Without Clan
+-- Life nobody asks - SetSpecialisation from a story still works.
+local asked = {}
+local function askRole()
+    local slot = WaCa.CurrentSlot()
+    if not (role.ask and slot) or asked[slot] or role.name then return end
+    local ranks = rankValues()
+    if not (chance.rank and ranks[chance.rank] and ranks[role.minRank] and ranks[chance.rank] >= ranks[role.minRank]) then
+        return
+    end
+    local names, labels = {}, {}
+    for _, name in ipairs(role.order) do
+        if #names < 4 and role.roles[name] then
+            names[#names + 1] = name
+            labels[#labels + 1] = (tostring(role.roles[name].label or name):gsub("[|;]", ","))
+        end
+    end
+    if #names < 2 then return end
+    asked[slot] = true
+    local steps = { "Choice: HuntingRole = " .. tostring(role.question):gsub("[|;]", ",") .. "; " .. table.concat(labels, "; ") }
+    for i, name in ipairs(names) do
+        steps[#steps + 1] = "If: HuntingRole = " .. i
+        steps[#steps + 1] = "Emit: SetSpecialisation = " .. name
+        steps[#steps + 1] = "EndIf"
+    end
+    log("hunting: your cat is %s - asking which role it takes (%s)", chance.rank, table.concat(names, ", "))
+    WaCa.Emit("PlayScene", table.concat(steps, "|"))
+end
+local function askRoleSoon()
+    -- (a moment after a load / a promotion: the world and the promotion's own scenes first)
+    ExecuteInGameThreadWithDelay(8000, function() pcall(askRole) end)
+end
+
 function Hunting.SetSpecialisation(name, why)
     name = tostring(name or ""):match("^%s*(.-)%s*$")
     if name ~= "" and not role.roles[name] then
@@ -296,6 +333,7 @@ function Hunting.SetRank(value)
     updateRole()
     sendChance()
     pcall(Hunting.LabelPrey)
+    askRoleSoon()
 end
 
 function Hunting.Init(c)
@@ -336,13 +374,27 @@ function Hunting.Init(c)
     local sp = roles["Specialisation"] or {}
     role.name = (sp.Role or "") ~= "" and sp.Role or nil
     role.minRank = (sp.MinRank or "") ~= "" and sp.MinRank or role.minRank
+    role.ask = (sp.Ask or "1") ~= "0"
+    role.question = (sp.Question or "") ~= "" and sp.Question or "Your mentor asks what kind of warrior you mean to be."
     for section, sec in pairs(roles) do
-        local name = section:match("^Role%.(.+)$")
+        local name = type(sec) == "table" and section:match("^Role%.(.+)$")
         if name then
             role.roles[name] = { hunt = tonumber(sec.Hunt or ""), fish = tonumber(sec.Fish or ""),
-                                 combat = tonumber(sec.Combat or ""), guard = tonumber(sec.Guard or "") }
+                                 combat = tonumber(sec.Combat or ""), guard = tonumber(sec.Guard or ""),
+                                 label = (sec.Label or "") ~= "" and sec.Label or nil }
         end
     end
+    -- (the roles in the file's order - the question's answers; a pack's roles after the mod's)
+    for _, section in ipairs(roles.__order or {}) do
+        local name = tostring(section):match("^Role%.(.+)$")
+        if name and role.roles[name] then role.order[#role.order + 1] = name end
+    end
+    local inOrder = {}
+    for _, n in ipairs(role.order) do inOrder[n] = true end
+    local rest = {}
+    for n in pairs(role.roles) do if not inOrder[n] then rest[#rest + 1] = n end end
+    table.sort(rest)
+    for _, n in ipairs(rest) do role.order[#role.order + 1] = n end
     if role.name and not role.roles[role.name] then
         log("hunting: roles.ini Role = %s has no [Role.%s] section - no specialisation", role.name, role.name)
         role.name = nil
