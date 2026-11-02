@@ -34,7 +34,18 @@ local function isPrey(creature)
     return kind and cfg.kinds[kind] and kind or nil
 end
 
+-- (a reload of this mod - the story check's Watch, a pack's roles.ini saved: the hint the copy before spawned is taken
+-- up again from Saved/WaCaGuidanceHint.ini, not a second one spawned; a fresh game clears it unread)
+local function hintFile() return WaCa.SaveDir() .. "/../WaCaGuidanceHint.ini" end
 local function hintActor()
+    if not hint then
+        local old = ((WaCa.ReadIni(hintFile()) or {})["Hint"] or {}).Path
+        local a = old and old ~= "" and StaticFindObject(old)
+        if a and a:IsValid() and a:GetClass():GetFName():ToString():find("HintArea") then
+            hint = old
+            log("guidance: StarClan's sign from before a reload taken up again")
+        end
+    end
     local h = hint and StaticFindObject(hint)
     if h and h:IsValid() then return h end
     local class = WaCa.LoadAsset(HINT)
@@ -46,6 +57,7 @@ local function hintActor()
     pcall(function() h.SenseTrackedComponent.bTrackingEnabled = true end)
     pcall(function() h:OnQuestTracked(true, nil) end)       -- the game's own switch: tracked = shown in sense mode
     hint = (h:GetFullName():gsub("^%S+ ", ""))
+    pcall(WaCa.WriteIni, hintFile(), { Hint = { Path = hint, __order = { "Path" } }, __order = { "Hint" } }, "; WaCa Hunting - StarClan's sign")
     return h
 end
 
@@ -82,6 +94,9 @@ end
 
 function Guidance.Init(c)
     WaCa, log = c.WaCa, c.log
+    if not WaCa.CurrentSlot() then
+        pcall(WaCa.WriteIni, hintFile(), { Hint = { __order = {} }, __order = { "Hint" } }, "; WaCa Hunting - StarClan's sign")
+    end
     local g = (WaCa.ReadIni(c.modDir .. "/config/hunting.ini") or {})["Guidance"] or {}
     cfg.on = (g.On or "0") == "1"
     cfg.min = tonumber(g.MinDistance or "") or cfg.min
@@ -98,6 +113,12 @@ function Guidance.Init(c)
             ready = true                                   -- no spawn before (the world is still streaming in)
             retarget("the world is up")
         end)
+    end)
+    -- (a reload with the world up - no new HUD to wait for: the sign placed a few seconds in)
+    ExecuteInGameThreadWithDelay(5000, function()
+        if armed or not WaCa.CurrentSlot() then return end
+        armed, ready = true, true
+        retarget("the mod reloaded")
     end)
     WaCa.On("HourChanged", function() if ready then retarget("a new hour") end end)
     -- the way shown: puffs toward the prey when sense mode starts (its first BlendProgress; BlendsFinished = over)
