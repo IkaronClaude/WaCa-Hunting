@@ -41,7 +41,9 @@ in `config/hunting.ini` (experimental: feedback welcome).
   gets shallow or ends, or climbing out onto a bank just ahead (up to `Climb` cm). No paddling animation (the game has none). Other mods hear the `Swim` event.
 - **Specialisation** (`config/roles.ini Role = Hunter / Tracker / Fighter`): from a rank on, your cat is better at some
   things and worse at others - Hunter catches more, Tracker fishes better and moves quieter, Fighter hits harder and
-  takes less in fights. Add your own roles in the ini.
+  takes less in fights. Add your own roles in the ini - or in a story pack's `content/roles.ini`. A story can give
+  your cat its role for that save: `WaCa.Emit("SetSpecialisation", "<Name>")` (in a Clan Life scene:
+  `Emit: SetSpecialisation = Herbalist`); it is kept with the save and beats the ini's `Role`.
 
 **With WaCa Clan Life** the season and weather change the odds (leaf-bare x0.6, rain x0.8 for hunting, x1.2 for
 fishing) and so does your cat's tiredness - received as cross-mod events, nothing to set up. Without it, the odds are

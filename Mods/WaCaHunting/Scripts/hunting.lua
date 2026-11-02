@@ -250,6 +250,42 @@ function Hunting.GrantExperience(kindValue)
 end
 
 -- the cat's rank: the player state's OnRankChanged(newRank)
+-- A STORY GIVES YOUR CAT ITS ROLE (library exercise 2026-11-02: the role was one line of roles.ini for every save -
+-- a story couldn't make your cat the clan's herbalist): WaCa.Emit("SetSpecialisation", "<Name>") - from a story step,
+-- Emit: SetSpecialisation = Herbalist - sets this save's role, kept in WrcGame.<slot>.WaCaHunting.ini; "" = back to
+-- roles.ini's. A save's own role beats roles.ini's Role.
+local roleSlot
+local iniRole
+local function saveRoleFile() return WaCa.SlotFile("WaCaHunting") end
+local function loadSaveRole()
+    local slot = WaCa.CurrentSlot()
+    if not slot or roleSlot == slot then return end
+    roleSlot = slot
+    local own = ((WaCa.ReadIni(saveRoleFile() or "") or {})["Specialisation"] or {}).Role
+    role.name = (own and own ~= "" and role.roles[own]) and own or iniRole
+    if own and own ~= "" then log("hunting: this save's role: %s", own) end
+end
+function Hunting.SetSpecialisation(name, why)
+    name = tostring(name or ""):match("^%s*(.-)%s*$")
+    if name ~= "" and not role.roles[name] then
+        local known = {}
+        for k in pairs(role.roles) do known[#known + 1] = k end
+        table.sort(known)
+        log("hunting: no role %s (roles.ini / a pack's content/roles.ini know: %s)", name, table.concat(known, ", "))
+        return false
+    end
+    role.name = name ~= "" and name or iniRole
+    local path = saveRoleFile()
+    if path then
+        WaCa.WriteIni(path, { Specialisation = { Role = name, __order = { "Role" } }, __order = { "Specialisation" } },
+            "; WaCa Hunting - this save's own specialisation (set by a story)")
+    end
+    log("hunting: your cat's role is %s now (%s)", tostring(role.name or "none"), why or "set")
+    updateRole()
+    sendChance()
+    return true
+end
+
 function Hunting.SetRank(value)
     for name, v in pairs(rankValues()) do
         if v == value then
@@ -295,8 +331,8 @@ function Hunting.Init(c)
     for name, v in pairs(ini["PreyFactor"] or {}) do
         if name ~= "__order" and tonumber(v) then chance.factors[name] = tonumber(v) end
     end
-    -- the specialisation (roles.ini)
-    local roles = WaCa.ReadIni(modDir .. "/config/roles.ini") or {}
+    -- the specialisation (roles.ini - and a story pack's content/roles.ini: its own [Role.<Name>]s)
+    local roles = WaCa.ReadContent(modDir .. "/config/roles.ini", "roles") or {}
     local sp = roles["Specialisation"] or {}
     role.name = (sp.Role or "") ~= "" and sp.Role or nil
     role.minRank = (sp.MinRank or "") ~= "" and sp.MinRank or role.minRank
@@ -311,8 +347,36 @@ function Hunting.Init(c)
         log("hunting: roles.ini Role = %s has no [Role.%s] section - no specialisation", role.name, role.name)
         role.name = nil
     end
+    iniRole = role.name
+    WaCa.On("SetSpecialisation", function(name) Hunting.SetSpecialisation(name, "a story asked") end)
+    WaCa.On("GameSaved", function() loadSaveRole() end)
+    ExecuteInGameThreadWithDelay(3000, function() pcall(loadSaveRole) updateRole() end)
     log("hunting: by chance %s (critical miss %s%%, rank if unknown: %s)", chance.on and "on" or "off",
         tostring(chance.critMiss), tostring(chance.ifUnknown or "none"))
+    -- (before the chance's own switch: a role's fishing / combat parts need the rank too - with [Chance] On = 0 the
+    -- role never became active: library exercise 2026-11-02)
+    -- the cat's rank (WaCa.PlayerRank: a promotion seen, else its rank quests done): read on the first save of a
+    -- character (the game saves right after loading one), whenever the game saves a new rank (context
+    -- "SavePlayerRank") - and once now, for a mod (re)loaded with the world up (it missed that save: no chance, no
+    -- labels until the next one - VM 2026-10-29)
+    local rankSlot
+    ExecuteInGameThreadWithDelay(3000, function()
+        if chance.rank or not WaCa.CurrentSlot() then return end
+        local ok, rank = pcall(WaCa.PlayerRank)
+        if ok and rank then
+            rankSlot = WaCa.CurrentSlot()
+            Hunting.SetRank(math.floor(rank))
+        end
+    end)
+    WaCa.On("GameSaved", function(_, context)
+        local slot = WaCa.CurrentSlot()
+        if slot == rankSlot and not tostring(context):find("Rank") then return end
+        local rank = WaCa.PlayerRank()
+        if rank then
+            rankSlot = slot
+            Hunting.SetRank(math.floor(rank))
+        end
+    end)
     if not chance.on then return end
     -- the landing is hooked from the first live prey component (its vtable), once the world is up
     local function hookFrom(component)
@@ -399,28 +463,6 @@ function Hunting.Init(c)
         log("hunting: season and weather x%.2f", hunt)
         sendChance()
         labelSoon()
-    end)
-    -- the cat's rank (WaCa.PlayerRank: a promotion seen, else its rank quests done): read on the first save of a
-    -- character (the game saves right after loading one), whenever the game saves a new rank (context
-    -- "SavePlayerRank") - and once now, for a mod (re)loaded with the world up (it missed that save: no chance, no
-    -- labels until the next one - VM 2026-10-29)
-    local rankSlot
-    ExecuteInGameThreadWithDelay(3000, function()
-        if chance.rank or not WaCa.CurrentSlot() then return end
-        local ok, rank = pcall(WaCa.PlayerRank)
-        if ok and rank then
-            rankSlot = WaCa.CurrentSlot()
-            Hunting.SetRank(math.floor(rank))
-        end
-    end)
-    WaCa.On("GameSaved", function(_, context)
-        local slot = WaCa.CurrentSlot()
-        if slot == rankSlot and not tostring(context):find("Rank") then return end
-        local rank = WaCa.PlayerRank()
-        if rank then
-            rankSlot = slot
-            Hunting.SetRank(math.floor(rank))
-        end
     end)
     -- (no live OnRankChanged hook: UE4SS's native RegisterHook on overlap UFunctions crashed the game - the save's
     -- "SavePlayerRank" above follows every rank change anyway)
