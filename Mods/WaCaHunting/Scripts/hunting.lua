@@ -104,8 +104,17 @@ local function updateRole()
     if now == role.active then return end
     role.active = now
     if now then
-        log("hunting: your cat is a %s now (hunting x%.2f, fishing x%.2f, damage dealt x%.2f, taken x%.2f)",
-            now, roleOf("hunt"), roleOf("fish"), roleOf("combat"), roleOf("guard"))
+        -- (each factor in words too: Guard is the damage TAKEN - lower is better - and a pack's "a better guard" Scout
+        -- with Guard = 1.2 took a fifth MORE damage; the line said "taken x1.20" and nothing more. Library pre-work
+        -- 2026-11-03)
+        local function words(f, better)
+            if math.abs(f - 1) < 0.005 then return "as before" end
+            local pct = math.floor(math.abs(f - 1) * 100 + 0.5)
+            return string.format("%d%% %s", pct, (f > 1) == better and "better" or "worse")
+        end
+        log("hunting: your cat is a %s now - hunting x%.2f (%s), fishing x%.2f (%s), damage dealt x%.2f (%s), damage taken x%.2f (%s)",
+            now, roleOf("hunt"), words(roleOf("hunt"), true), roleOf("fish"), words(roleOf("fish"), true),
+            roleOf("combat"), words(roleOf("combat"), true), roleOf("guard"), words(roleOf("guard"), false))
     end
     WaCa.Emit("RoleFactors", roleOf("hunt"), roleOf("fish"))
     sendCombat()
@@ -387,6 +396,31 @@ function Hunting.Init(c)
             role.roles[name] = { hunt = tonumber(sec.Hunt or ""), fish = tonumber(sec.Fish or ""),
                                  combat = tonumber(sec.Combat or ""), guard = tonumber(sec.Guard or ""),
                                  label = (sec.Label or "") ~= "" and sec.Label or nil }
+            -- (a key it doesn't know, or a factor that isn't a number, is named - a pack's [Role.Scout] with "Hnut = 1.2"
+            -- or "Hunt = high" was a role that changed nothing, without a word; library pre-work 2026-11-03)
+            local KNOWN = { Hunt = true, Fish = true, Combat = true, Guard = true, Label = true }
+            for _, k in ipairs(sec.__order or {}) do
+                if not KNOWN[k] and not tostring(k):match("^__") then
+                    local near
+                    for known in pairs(KNOWN) do
+                        local a2, b2 = k:lower(), known:lower()
+                        if #a2 == #b2 or math.abs(#a2 - #b2) == 1 then
+                            local same = 0
+                            for i = 1, math.min(#a2, #b2) do if a2:sub(i, i) == b2:sub(i, i) then same = same + 1 end end
+                            local sorted1, sorted2 = {}, {}
+                            for c in a2:gmatch(".") do sorted1[#sorted1 + 1] = c end
+                            for c in b2:gmatch(".") do sorted2[#sorted2 + 1] = c end
+                            table.sort(sorted1) table.sort(sorted2)
+                            if same >= #b2 - 2 or table.concat(sorted1) == table.concat(sorted2) then near = known end
+                        end
+                    end
+                    log("hunting: [Role.%s] %s isn't a role key (Hunt, Fish, Combat, Guard, Label)%s - left out", name, k,
+                        near and (" - did you mean " .. near .. "?") or "")
+                elseif k ~= "Label" and KNOWN[k] and not tonumber(sec[k] or "") then
+                    log("hunting: [Role.%s] %s = %s isn't a number (a factor: 1 = as now, 1.2 = a fifth better) - left out",
+                        name, k, tostring(sec[k]))
+                end
+            end
         end
     end
     -- (the roles in the file's order - the question's answers; a pack's roles after the mod's)
