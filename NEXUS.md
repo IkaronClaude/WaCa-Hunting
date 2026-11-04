@@ -51,7 +51,7 @@ spoils the hunt but helps fishing.
 - The open world's charging prey are different creatures from pounce prey - "prey flees" doesn't cover them yet.
 
 ## Source code & contributing
-Open source (Apache 2.0): TODO: https://github.com/IkaronClaude/WaCa-Hunting - ideas, balance feedback and pull
+Open source (Apache 2.0): https://github.com/IkaronClaude/WaCa-Hunting - ideas, balance feedback and pull
 requests are very welcome (GitHub issues or the comments here).
 
 ## AI disclosure
