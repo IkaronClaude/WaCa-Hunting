@@ -270,6 +270,7 @@ end
 -- roles.ini's. A save's own role beats roles.ini's Role.
 local roleSlot
 local iniRole
+local askRoleSoon  -- (defined below; loadSaveRole called a nil global - nobody was asked on a load, 2026-11-04)
 local function saveRoleFile() return WaCa.SlotFile("WaCaHunting") end
 local function loadSaveRole()
     local slot = WaCa.CurrentSlot()
@@ -311,7 +312,7 @@ local function askRole()
     log("hunting: your cat is %s - asking which role it takes (%s)", chance.rank, table.concat(names, ", "))
     WaCa.Emit("PlayScene", table.concat(steps, "|"))
 end
-local function askRoleSoon()
+function askRoleSoon()
     -- (a moment after a load / a promotion: the world and the promotion's own scenes first)
     ExecuteInGameThreadWithDelay(8000, function() pcall(askRole) end)
 end
