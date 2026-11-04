@@ -35,13 +35,19 @@ local function preyKind(value)
     return kind and cfg.kinds[kind] and kind or nil
 end
 
+-- (said once the world is up: a wind set in the menus - the game loads the last save for the main menu's preview cat -
+-- was announced over the main menu, operator 2026-11-04; it waits for the game's HUD)
+local hudUp, unsaid = false, nil
+local function announce(text)
+    if hudUp then WaCa.Emit("ShowLine", text) else unsaid = text end
+end
 local function turn(why, yaw)
     local was = from
     from = yaw % 360
     WaCa.Publish("world.wind", from, true)
     log("wind: from the %s (%.0f deg) - %s", Wind.Name(from), from, why)
     if cfg.announce and (not was or Wind.Name(was) ~= Wind.Name(from)) then
-        WaCa.Emit("ShowLine", "The wind blows from the " .. Wind.Name(from) .. ".")
+        announce("The wind blows from the " .. Wind.Name(from) .. ".")
     end
 end
 
@@ -114,6 +120,18 @@ function Wind.Init(c)
         if from and hours % math.max(1, cfg.everyHours) == 0 then
             turn("it turns", from + math.random(-cfg.drift, cfg.drift))
         end
+    end)
+    WaCa.On("ScreenShown", function(screen)
+        if not screen:GetClass():GetFName():ToString():find("^WBP_GuiHudGame") then return end
+        hudUp = true
+        if unsaid then
+            local text = unsaid
+            unsaid = nil
+            ExecuteInGameThreadWithDelay(3000, function() if hudUp then WaCa.Emit("ShowLine", text) end end)
+        end
+    end)
+    WaCa.On("ScreenHidden", function(screen)
+        if screen:GetClass():GetFName():ToString():find("^WBP_GuiHudGame") then hudUp = false end
     end)
     -- (a mod - or a story - can set it: WaCa.Emit("SetWind", <degrees from>))
     WaCa.On("SetWind", function(yaw) if tonumber(yaw) then turn("set", tonumber(yaw)) end end)
