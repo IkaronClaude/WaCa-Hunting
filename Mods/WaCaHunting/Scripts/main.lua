@@ -3,15 +3,16 @@
 -- slows your cat, and a specialisation for your cat (config/roles.ini). Works alone; with WaCa Clan Life the season,
 -- weather and your cat's tiredness change the odds too. Needs WaCa Core.
 local VERSION = "0.8.0"
-local WaCa = require("WaCa")
+local hasCore, WaCa = pcall(require, "WaCa")    -- (no WaCa Core: its library is missing too)
 
 local modDir = debug.getinfo(1, "S").source:match("^@(.+)[/\\]Scripts[/\\]main%.lua$") or "."
 local function log(fmt, ...) print(string.format("[WaCaHunting] " .. fmt .. "\n", ...)) end
 log("%s loaded", VERSION)
-if not WaCaNative_Command then
+if not (hasCore and WaCaNative_Command) then
     log("WaCa Core is not installed (or off) - this mod needs it: nothing applied")
     return
 end
+if not WaCa.Needs("1.0.0", "WaCaHunting") then return end
 
 -- hunting by chance / prey flee (config/hunting.ini)
 require("hunting").Init({ WaCa = WaCa, log = log, modDir = modDir })
