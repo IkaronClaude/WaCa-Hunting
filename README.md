@@ -51,7 +51,11 @@ just the ones above.
 
 Every roll is logged (`UE4SS.log`, `[WaCaHunting]`; `WaCaCore\WaCaNative.log`, `[hunt] landed on ...`).
 
-## Install
+## Install
+**Updating to a new version:** the zip brings its own `config` files and replaces yours. Before you
+extract it, copy `Wrc\Binaries\Win64\ue4ss\Mods\WaCaHunting\config` somewhere safe, and afterwards copy back the lines you had
+changed. Your saves, and each save's mod data next to them, are never touched.
+
 Needs **UE4SS for Warrior Cats** ([Nexus](https://www.nexusmods.com/warriorcatsclansoftheforest/mods/2)) and
 **[WaCa Core](https://github.com/IkaronClaude/WaCa-Core)**. Extract the zip into the game's folder so that
 `Wrc\Binaries\Win64\ue4ss\Mods\WaCaHunting` exists - it turns itself on. Uninstall: delete that folder.
