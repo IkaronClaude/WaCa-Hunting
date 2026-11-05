@@ -3,7 +3,7 @@
 <!-- Paste-ready text for the Nexus Mods upload form. Replace the TODO links once the pages exist. -->
 
 **Name:** WaCa Hunting (experimental)
-**Version:** 0.8.0
+**Version:** 0.8.1
 **Category:** Gameplay
 **Summary (short description, max 350 characters):**
 Hunting with skill and chance: catches that depend on your rank and the prey, prey that hears you on loud ground,
@@ -63,4 +63,5 @@ Open source under the Apache License 2.0: use it, modify it, include it in modpa
 the licence and credit, and say what you changed.
 
 ## Changelog
+- 0.8.1 - the wind is announced only once you are in the world (it was said over the main menu).
 - 0.8.0 - first release as its own mod (from the all-in-one WaCa ModKit 0.7).

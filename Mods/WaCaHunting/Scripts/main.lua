@@ -2,7 +2,7 @@
 -- scent trails in sense mode, StarClan's guidance to prey, fishing with startled fish and bites by chance, water that
 -- slows your cat, and a specialisation for your cat (config/roles.ini). Works alone; with WaCa Clan Life the season,
 -- weather and your cat's tiredness change the odds too. Needs WaCa Core.
-local VERSION = "0.8.0"
+local VERSION = "0.8.1"
 local hasCore, WaCa = pcall(require, "WaCa")    -- (no WaCa Core: its library is missing too)
 
 local modDir = debug.getinfo(1, "S").source:match("^@(.+)[/\\]Scripts[/\\]main%.lua$") or "."
