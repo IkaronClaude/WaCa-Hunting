@@ -63,5 +63,6 @@ Open source under the Apache License 2.0: use it, modify it, include it in modpa
 the licence and credit, and say what you changed.
 
 ## Changelog
-- 0.8.1 - the wind is announced only once you are in the world (it was said over the main menu).
+- 0.8.1 - the wind is announced only once you are in the world (it was said over the main menu); for mod makers:
+  PreyScented reaches other mods (the prey's path, not the actor).
 - 0.8.0 - first release as its own mod (from the all-in-one WaCa ModKit 0.7).

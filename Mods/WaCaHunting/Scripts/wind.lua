@@ -85,7 +85,9 @@ local function check()
             smelt[path] = now
             log("wind: a %s smells your cat (upwind of it, %.1f m; it smells to %.0f m) - it notices it", kind, d / 100,
                 range / 100)
-            WaCa.Emit("PreyScented", c, kind, d)
+            -- (the prey by its object path: an actor can't cross to other mods - the event stayed in this one, where
+            -- nothing listens; EVENTS.md exercise 2026-11-05)
+            WaCa.Emit("PreyScented", path, kind, d)
             c:OnCharacterDetected(pawn)
         end)
     end
