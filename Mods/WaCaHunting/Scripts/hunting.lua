@@ -15,6 +15,7 @@ local role = { name = nil, minRank = "Warrior", roles = {}, active = nil, ask = 
 -- tiredness (exhaustion.lua TiredFactors): x hunting chance, x damage dealt
 local tiredHunt, tiredDamage = 1, 1
 local hooked, huntHooked = false, false
+local rollLive = false            -- Core's landing hook took: the roll really runs (labels only then)
 local boosted = {}               -- prey -> its speed was raised once
 
 local function pathOf(fullName) return (tostring(fullName):gsub("^%S+ ", "")) end
@@ -189,7 +190,9 @@ end
 -- percentages along the horizon (VM 2026-10-29)
 local labels = {}
 function Hunting.LabelPrey()
-    if not chance.on then return end
+    -- (no number over prey unless the roll really runs: with the hook missing on a game build the label promised a
+    -- chance while every pounce was the game's own - operator 2026-11-27, 22% over a mouse that then fought)
+    if not (chance.on and rollLive) then return end
     local n = 0
     for _, ch in ipairs(FindAllOf("BP_Exploration_Character_Base_C") or {}) do
         pcall(function()
@@ -474,7 +477,13 @@ function Hunting.Init(c)
     local function hookFrom(component)
         if huntHooked or not (component and component:IsValid()) then return end
         huntHooked = true
-        log("hunting: landing hooked: %s", tostring(WaCaNative_HookHunt and WaCaNative_HookHunt(component:GetAddress())))
+        rollLive = (WaCaNative_HookHunt and WaCaNative_HookHunt(component:GetAddress())) == true
+        log("hunting: landing hooked: %s", tostring(rollLive))
+        if not rollLive then
+            log("hunting: HUNTING BY CHANCE CAN'T RUN on this game build (WaCa Core's landing hook didn't take - see " ..
+                "WaCaNative.log '[hunt]') - every pounce is the game's own; no chance is shown")
+            WaCa.Emit("ShowLine", "WaCa Hunting: hunting by chance doesn't work with this game version yet - pounces are the game's own.")
+        end
         sendChance()
     end
     -- (the world's prey exist once the gameplay HUD is up)
