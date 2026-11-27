@@ -123,9 +123,29 @@ function Peace.Init(c)
     WaCa.Watch("OnCharacterDetected", "/Script/Wrc.WrcRoamingEnemy", "WaCaPreyDetected", "post", "detectedCharacter")
     local pounce, pounceAt, loud = nil, 0, 0
     local spotted
+    -- WHAT STARTED A FIGHT (operator 2026-11-27: a caught mouse and a missed bird both went into a fight; both logged
+    -- 'runs off (it noticed your cat)' 0.3 s before the roll - the game's own detection, handled by us only AFTER the
+    -- game, mid-pounce). When a combat screen opens: the last prey that detected your cat, how long ago, during a
+    -- pounce or not - so the next log names the trigger.
+    local lastDetect, lastLeap = nil, -100
+    WaCa.On("HuntPounce", function() lastLeap = WaCa.Now() end)
+    WaCa.On("ScreenShown", function(screen)
+        local ok, name = pcall(function() return screen:GetClass():GetFName():ToString() end)
+        if not (ok and name == "WBP_GuiPopupCombat_C") then return end
+        if lastDetect and WaCa.Now() - lastDetect.at < 10 then
+            log("prey: A FIGHT STARTED %.1f s after %s detected your cat (%s; the last leap %.1f s before the detection)",
+                WaCa.Now() - lastDetect.at, lastDetect.name, lastDetect.pounce and "during a pounce walk" or "no pounce walk",
+                lastDetect.at - lastLeap)
+        else
+            log("prey: a fight started (no prey detected your cat in the 10 s before)")
+        end
+    end)
     WaCa.On("WaCaPreyDetected", function(prey, who)
         local cat = playerPawn()
         if not (cat and who and who.IsValid and who:IsValid() and who:GetAddress() == cat:GetAddress()) then return end
+        pcall(function()
+            lastDetect = { at = WaCa.Now(), name = prey:GetFName():ToString(), pounce = pounce ~= nil }
+        end)
         if pounce and prey and prey:IsValid() and pathOf(prey) == pounce then
             pounce = nil
             spotted(prey, "it saw your cat coming during the pounce")
