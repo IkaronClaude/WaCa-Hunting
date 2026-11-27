@@ -363,14 +363,38 @@ function Hunting.Init(c)
     cfg.speed = tonumber(p.FleeSpeed or "") or cfg.speed
     WaCa.Command("PreyFlee|" .. (cfg.flee and "1" or "0") .. "|" .. (p.ExcludeTags or ""))
     if cfg.flee then
-        -- the reaction is hooked from the first live prey (its vtable)
-        WaCa.Watch("ReceiveBeginPlay", "/Script/Wrc.WrcPouncePrey", "WaCaPreySpawned", "post")
-        WaCa.On("WaCaPreySpawned", function(prey)
-            if hooked then return end
+        -- the reaction is hooked from a live creature of each class (its vtable): the hunting kind (WrcPouncePrey) AND the
+        -- field creatures (WrcRoamingEnemy - a field mouse or bird is one: operator log 2026-11-27). Hooked only from a
+        -- NEW WrcPouncePrey before, so with the world's prey already there it never was - every detection ran the game's
+        -- charge into a fight. Now: the ones already in the world once the HUD is up, and any that spawn later (Core
+        -- hooks each implementation once; only the NoFight kinds lose the charge, rats keep it).
+        local CLASSES = { "WrcPouncePrey", "WrcRoamingEnemy" }
+        local hookedClass = {}
+        local function hookPrey(prey, cls, why)
+            if hookedClass[cls] or not (prey and prey:IsValid() and WaCaNative_HookPrey) then return end
+            hookedClass[cls] = true
             hooked = true
-            local ok = WaCaNative_HookPrey and WaCaNative_HookPrey(prey:GetAddress())
-            log("prey: detection reaction hooked: %s", tostring(ok))
+            log("prey: detection reaction of %s hooked (%s): %s", cls, why, tostring(WaCaNative_HookPrey(prey:GetAddress())))
+        end
+        local function hookLive(why)
+            for _, cls in ipairs(CLASSES) do
+                if not hookedClass[cls] then
+                    for _, a in ipairs(FindAllOf(cls) or {}) do
+                        if a:IsValid() then hookPrey(a, cls, why) break end
+                    end
+                end
+            end
+        end
+        for _, cls in ipairs(CLASSES) do
+            local event = "WaCaPreySpawned" .. cls
+            WaCa.Watch("ReceiveBeginPlay", "/Script/Wrc." .. cls, event, "post")
+            WaCa.On(event, function(prey) hookPrey(prey, cls, "a new one") end)
+        end
+        WaCa.On("ScreenShown", function(screen)
+            local ok, hud = pcall(function() return screen:GetClass():GetFName():ToString():find("^WBP_GuiHudGame") ~= nil end)
+            if ok and hud then hookLive("in the world") end
         end)
+        hookLive("in the world")
         WaCa.On("PreyFlee", function(_, preyName, catName) flee(preyName, catName) end)
     end
 

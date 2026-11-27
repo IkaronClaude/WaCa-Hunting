@@ -128,7 +128,16 @@ function Peace.Init(c)
     -- game, mid-pounce). When a combat screen opens: the last prey that detected your cat, how long ago, during a
     -- pounce or not - so the next log names the trigger.
     local lastDetect, lastLeap = nil, -100
-    WaCa.On("HuntPounce", function() lastLeap = WaCa.Now() end)
+    -- THE LEAP (Core's HuntPounce, started "0") to its landing (HuntLanded): a detection then is too late to react to -
+    -- the landing decides (operator 2026-11-27: "no animal can react in 0.3 secs"). Core drops the game's own reaction
+    -- in that window too; here our run-away is held back.
+    local leaping = {}               -- prey path -> the leap's time
+    WaCa.On("HuntPounce", function(_, preyName, started)
+        lastLeap = WaCa.Now()
+        if started == "0" then leaping[(tostring(preyName):gsub("^%S+ ", ""))] = WaCa.Now() end
+    end)
+    WaCa.On("HuntLanded", function(_, preyName) leaping[(tostring(preyName):gsub("^%S+ ", ""))] = nil end)
+    WaCa.On("HuntSequenceEnd", function(_, preyName) leaping[(tostring(preyName):gsub("^%S+ ", ""))] = nil end)
     WaCa.On("ScreenShown", function(screen)
         local ok, name = pcall(function() return screen:GetClass():GetFName():ToString() end)
         if not (ok and name == "WBP_GuiPopupCombat_C") then return end
@@ -146,6 +155,11 @@ function Peace.Init(c)
         pcall(function()
             lastDetect = { at = WaCa.Now(), name = prey:GetFName():ToString(), pounce = pounce ~= nil }
         end)
+        local at = prey and prey:IsValid() and leaping[pathOf(prey)]
+        if at and WaCa.Now() - at < 5 then
+            log("prey: %s noticed your cat mid-leap - too late to react, the landing decides", prey:GetFName():ToString())
+            return
+        end
         if pounce and prey and prey:IsValid() and pathOf(prey) == pounce then
             pounce = nil
             spotted(prey, "it saw your cat coming during the pounce")
