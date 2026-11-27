@@ -1,7 +1,7 @@
 # WaCa Hunting
 
 Hunting with skill and chance in **Warrior Cats: Clans of the Forest**. On by default (since 0.9.0): hunting by chance,
-fleeing prey, the wind and fishing. Scent trails and StarClan's guidance stay off. Every switch is in
+fleeing prey and fishing. The wind, scent trails and StarClan's guidance stay off (experimental). Every switch is in
 `config/hunting.ini` (experimental: feedback welcome).
 
 - **Hunting by chance** (`[Chance] On = 1`): the pounce succeeds only by chance - your rank's chance (apprentice 20%,

@@ -13,8 +13,8 @@ specialisation for your cat. Every part opt-in.
 ---
 
 ## Description
-In the game every pounce is a sure catch. **WaCa Hunting** makes hunting a skill - hunting by chance, fleeing prey, the wind
-and fishing are **on by default**; scent trails and StarClan's guidance are off. Every switch is in `config\hunting.ini`.
+In the game every pounce is a sure catch. **WaCa Hunting** makes hunting a skill - hunting by chance, fleeing prey and fishing
+are **on by default**; the wind, scent trails and StarClan's guidance are experimental and off. Every switch is in `config\hunting.ini`.
 
 - **Hunting by chance** - your rank's chance (apprentice 20%, warrior 80%, deputy and leader more) x the prey's
   (rabbits are hard), always a small chance to miss. The chance shows over the prey. Fights against cats stay the
@@ -67,8 +67,9 @@ Open source under the Apache License 2.0: use it, modify it, include it in modpa
 the licence and credit, and say what you changed.
 
 ## Changelog
-- 0.9.0 - hunting by chance, fleeing prey, the wind and fishing ON by default (the mod's main features - they were all
-  off, so the mod did little out of the box). Scent trails and StarClan's guidance stay off.
+- 0.9.0 - hunting by chance, fleeing prey and fishing ON by default (the mod's main features - they were all
+  off, so the mod did little out of the box). The wind (no on-screen indicator yet), scent trails and StarClan's
+  guidance stay off.
 - 0.8.1 - the wind is announced only once you are in the world (it was said over the main menu); for mod makers:
   PreyScented reaches other mods (the prey's path, not the actor).
 - 0.8.0 - first release as its own mod (from the all-in-one WaCa ModKit 0.7).
